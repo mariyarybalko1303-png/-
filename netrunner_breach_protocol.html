@@ -1,0 +1,1969 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NETRUNNER: BREACH PROTOCOL</title>
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & CYBERPUNK PALETTE
+       ========================================================================== */
+    :root {
+      --bg-void: #050510;
+      --bg-panel: rgba(8, 12, 28, 0.88);
+      --bg-panel-solid: #080c1c;
+      --neon-cyan: #00f3ff;
+      --neon-pink: #ff0055;
+      --neon-yellow: #fcee0a;
+      --neon-green: #00ff41;
+      --text-main: #e0f7ff;
+      --text-dim: #5c7a99;
+      --border-glow: rgba(0, 243, 255, 0.35);
+      --font-cyber: 'Courier New', Courier, 'Lucida Console', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-cyber);
+      letter-spacing: 0.04em;
+    }
+
+    /* ==========================================================================
+       2. CRT SCANLINES, VIGNETTE & GLITCH ANIMATIONS
+       ========================================================================== */
+    .crt-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 900;
+      background:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.32) 50%),
+        linear-gradient(90deg, rgba(255, 0, 85, 0.03), rgba(0, 255, 65, 0.02), rgba(0, 243, 255, 0.03));
+      background-size: 100% 3px, 6px 100%;
+    }
+
+    .crt-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 901;
+      background: radial-gradient(circle at center, transparent 58%, rgba(2, 2, 10, 0.85) 100%);
+    }
+
+    @keyframes glitchSkew {
+      0% { transform: translate(0, 0) skew(0deg); filter: hue-rotate(0deg); }
+      20% { transform: translate(-4px, 2px) skew(-2deg); filter: hue-rotate(45deg); }
+      40% { transform: translate(4px, -2px) skew(2deg); filter: hue-rotate(-45deg); }
+      60% { transform: translate(-2px, -1px) skew(1deg); }
+      80% { transform: translate(2px, 1px) skew(-1deg); }
+      100% { transform: translate(0, 0) skew(0deg); filter: hue-rotate(0deg); }
+    }
+
+    .screen-glitch {
+      animation: glitchSkew 0.26s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+    }
+
+    @keyframes textGlitch {
+      0%, 100% {
+        text-shadow: 2px 0 var(--neon-pink), -2px 0 var(--neon-cyan);
+      }
+      25% {
+        text-shadow: -3px 1px var(--neon-pink), 3px -1px var(--neon-cyan);
+      }
+      50% {
+        text-shadow: 2px -2px var(--neon-yellow), -2px 2px var(--neon-pink);
+      }
+      75% {
+        text-shadow: -2px 0 var(--neon-cyan), 2px 0 var(--neon-pink);
+      }
+    }
+
+    .glitch-title {
+      animation: textGlitch 2.4s infinite alternate;
+    }
+
+    @keyframes pulseBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* ==========================================================================
+       3. CHAMFERED CYBERPUNK CONTAINERS & LAYOUT
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      padding: 10px;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      box-shadow: 0 0 18px rgba(0, 243, 255, 0.12);
+      flex-shrink: 0;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      background: var(--neon-green);
+      box-shadow: 0 0 10px var(--neon-green);
+      transform: rotate(45deg);
+    }
+
+    .brand-title {
+      font-size: clamp(0.95rem, 2vw, 1.25rem);
+      font-weight: 900;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 8px rgba(0, 243, 255, 0.7);
+      letter-spacing: 0.12em;
+    }
+
+    .brand-sub {
+      font-size: 0.7rem;
+      color: var(--neon-yellow);
+      border: 1px solid rgba(252, 238, 10, 0.4);
+      padding: 2px 6px;
+      background: rgba(252, 238, 10, 0.08);
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Cyber Buttons */
+    .cyber-btn {
+      position: relative;
+      background: rgba(0, 243, 255, 0.1);
+      color: var(--neon-cyan);
+      border: 1px solid var(--neon-cyan);
+      padding: 7px 14px;
+      font-family: var(--font-cyber);
+      font-size: 0.8rem;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      text-transform: uppercase;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      transition: all 0.16s ease;
+      text-shadow: 0 0 6px rgba(0, 243, 255, 0.6);
+    }
+
+    .cyber-btn:hover {
+      background: var(--neon-cyan);
+      color: var(--bg-void);
+      box-shadow: 0 0 16px var(--neon-cyan);
+      text-shadow: none;
+    }
+
+    .cyber-btn:active {
+      transform: scale(0.96);
+    }
+
+    .cyber-btn.yellow {
+      background: rgba(252, 238, 10, 0.14);
+      color: var(--neon-yellow);
+      border-color: var(--neon-yellow);
+      text-shadow: 0 0 8px rgba(252, 238, 10, 0.7);
+    }
+
+    .cyber-btn.yellow:hover {
+      background: var(--neon-yellow);
+      color: var(--bg-void);
+      box-shadow: 0 0 22px var(--neon-yellow);
+      text-shadow: none;
+    }
+
+    .cyber-btn.pink {
+      background: rgba(255, 0, 85, 0.15);
+      color: var(--neon-pink);
+      border-color: var(--neon-pink);
+      text-shadow: 0 0 8px rgba(255, 0, 85, 0.7);
+    }
+
+    .cyber-btn.pink:hover {
+      background: var(--neon-pink);
+      color: #fff;
+      box-shadow: 0 0 22px var(--neon-pink);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Left Arena Wrapper */
+    .arena-wrapper {
+      position: relative;
+      background: #03040c;
+      border: 1px solid var(--border-glow);
+      clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: inset 0 0 35px rgba(0, 243, 255, 0.08);
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Floating In-Arena Top HUD Strip */
+    .arena-hud-strip {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 8px;
+      z-index: 5;
+      flex-wrap: wrap;
+    }
+
+    .hud-chip {
+      background: rgba(5, 8, 22, 0.82);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+
+    .hud-chip span.label {
+      color: var(--text-dim);
+      font-size: 0.68rem;
+    }
+
+    .hud-chip span.val-cyan {
+      color: var(--neon-cyan);
+      font-weight: bold;
+      text-shadow: 0 0 6px var(--neon-cyan);
+    }
+
+    .hud-chip span.val-green {
+      color: var(--neon-green);
+      font-weight: bold;
+      text-shadow: 0 0 6px var(--neon-green);
+    }
+
+    .hud-chip span.val-yellow {
+      color: var(--neon-yellow);
+      font-weight: bold;
+      text-shadow: 0 0 6px var(--neon-yellow);
+    }
+
+    /* Right Sidebar: Telemetry + A.I. CORE // GHOST-7 */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .cyber-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      padding: 12px 14px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+      position: relative;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--neon-cyan);
+      border-bottom: 1px solid rgba(0, 243, 255, 0.22);
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      letter-spacing: 0.1em;
+      font-weight: bold;
+    }
+
+    /* Telemetry Bars */
+    .stat-block {
+      margin-bottom: 10px;
+    }
+
+    .stat-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.78rem;
+      margin-bottom: 4px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 2px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.18s ease-out, background-color 0.2s ease;
+    }
+
+    .progress-fill.trace {
+      background: linear-gradient(90deg, var(--neon-yellow), var(--neon-pink));
+      box-shadow: 0 0 10px var(--neon-pink);
+    }
+
+    .progress-fill.breach {
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+      box-shadow: 0 0 10px var(--neon-green);
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .mini-card {
+      background: rgba(0, 243, 255, 0.04);
+      border: 1px solid rgba(0, 243, 255, 0.18);
+      padding: 6px 8px;
+    }
+
+    .mini-card .k {
+      font-size: 0.64rem;
+      color: var(--text-dim);
+      display: block;
+    }
+
+    .mini-card .v {
+      font-size: 0.95rem;
+      font-weight: bold;
+      color: var(--text-main);
+    }
+
+    /* A.I. CORE // GHOST-7 Terminal */
+    .ai-terminal {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 140px;
+      border-color: rgba(255, 0, 85, 0.45);
+      box-shadow: inset 0 0 20px rgba(255, 0, 85, 0.07);
+    }
+
+    .ai-terminal .panel-header {
+      color: var(--neon-pink);
+      border-bottom-color: rgba(255, 0, 85, 0.3);
+    }
+
+    .ai-visualizer {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 14px;
+    }
+
+    .ai-bar {
+      width: 3px;
+      height: 4px;
+      background: var(--neon-pink);
+      box-shadow: 0 0 5px var(--neon-pink);
+      transition: height 0.09s ease;
+    }
+
+    .ai-log-feed {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.78rem;
+      line-height: 1.42;
+      padding-right: 4px;
+    }
+
+    .ai-log-feed::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .ai-log-feed::-webkit-scrollbar-thumb {
+      background: var(--neon-pink);
+    }
+
+    .ai-msg {
+      padding: 6px 8px;
+      background: rgba(255, 0, 85, 0.06);
+      border-left: 2px solid var(--neon-pink);
+      color: #ffd6e4;
+    }
+
+    .ai-msg.tactical {
+      background: rgba(0, 243, 255, 0.06);
+      border-left-color: var(--neon-cyan);
+      color: #d6fbff;
+    }
+
+    .ai-msg.warning {
+      background: rgba(252, 238, 10, 0.08);
+      border-left-color: var(--neon-yellow);
+      color: #fffbd1;
+    }
+
+    .ai-msg .tag {
+      font-size: 0.64rem;
+      opacity: 0.75;
+      display: block;
+      margin-bottom: 2px;
+      text-transform: uppercase;
+    }
+
+    .cursor-blink {
+      display: inline-block;
+      width: 7px;
+      height: 13px;
+      background: var(--neon-cyan);
+      vertical-align: middle;
+      margin-left: 3px;
+      animation: pulseBlink 0.8s infinite;
+    }
+
+    /* Legend Footer in Sidebar */
+    .legend-box {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-swatch {
+      width: 8px;
+      height: 8px;
+      display: inline-block;
+    }
+
+    /* ==========================================================================
+       4. FULLSCREEN MODAL OVERLAYS (START / PAUSE / GAME OVER)
+       ========================================================================== */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(4, 6, 18, 0.86);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+      transition: opacity 0.22s ease;
+    }
+
+    .modal-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      max-width: 520px;
+      width: 100%;
+      background: var(--bg-panel-solid);
+      border: 1px solid var(--neon-cyan);
+      padding: 26px 28px;
+      clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+      box-shadow: 0 0 40px rgba(0, 243, 255, 0.22);
+      text-align: center;
+    }
+
+    .modal-card.danger {
+      border-color: var(--neon-pink);
+      box-shadow: 0 0 45px rgba(255, 0, 85, 0.28);
+    }
+
+    .modal-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 3px 10px;
+      margin-bottom: 12px;
+      border: 1px solid var(--neon-yellow);
+      color: var(--neon-yellow);
+      background: rgba(252, 238, 10, 0.08);
+      letter-spacing: 0.14em;
+    }
+
+    .modal-card.danger .modal-badge {
+      border-color: var(--neon-pink);
+      color: var(--neon-pink);
+      background: rgba(255, 0, 85, 0.12);
+    }
+
+    .modal-title {
+      font-size: clamp(1.45rem, 3.2vw, 2.1rem);
+      font-weight: 900;
+      color: var(--neon-cyan);
+      margin-bottom: 14px;
+      letter-spacing: 0.08em;
+      line-height: 1.2;
+    }
+
+    .modal-card.danger .modal-title {
+      color: var(--neon-pink);
+    }
+
+    .modal-desc {
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: #c7e2f5;
+      margin-bottom: 20px;
+    }
+
+    .stats-summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .summary-cell {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 0, 85, 0.35);
+      padding: 10px 6px;
+    }
+
+    .summary-cell .s-label {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .summary-cell .s-val {
+      font-size: 1.15rem;
+      font-weight: bold;
+      color: var(--neon-yellow);
+      text-shadow: 0 0 8px rgba(252, 238, 10, 0.5);
+    }
+
+    .ghost-verdict {
+      background: rgba(255, 0, 85, 0.09);
+      border-left: 3px solid var(--neon-pink);
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      color: #ffd6e4;
+      text-align: left;
+      margin-bottom: 20px;
+      line-height: 1.45;
+    }
+
+    .btn-large {
+      padding: 13px 28px;
+      font-size: 1rem;
+      letter-spacing: 0.14em;
+      width: 100%;
+    }
+
+    /* ==========================================================================
+       5. RESPONSIVE ADAPTATION (TABLET & MOBILE)
+       ========================================================================== */
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+
+      .sidebar {
+        flex-direction: row;
+        max-height: 195px;
+      }
+
+      .sidebar > .cyber-panel:first-child {
+        flex: 1;
+      }
+
+      .ai-terminal {
+        flex: 1.2;
+        min-height: 0;
+      }
+
+      .legend-box {
+        display: none;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app-shell {
+        padding: 6px;
+        gap: 6px;
+      }
+
+      .sidebar {
+        flex-direction: column;
+        max-height: 215px;
+      }
+
+      .telemetry-grid {
+        display: none;
+      }
+
+      .stats-summary {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- CRT Monitor Visual Overlays -->
+  <div class="crt-overlay"></div>
+  <div class="crt-vignette"></div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Top Navigation & Audio/System Controls -->
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="status-dot" id="connDot"></div>
+        <div class="brand-title glitch-title">NETRUNNER: BREACH PROTOCOL</div>
+        <span class="brand-sub">SYS.v4.77 // ICE-BREAKER</span>
+      </div>
+      <div class="top-controls">
+        <button class="cyber-btn" id="btnPause" title="Пауза (P / Esc)">ПАУЗА [P]</button>
+        <button class="cyber-btn yellow" id="btnAudio">ЗВУК: УВІМК</button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Left / Center Interactive Cyber-Corridor Canvas -->
+      <section class="arena-wrapper" id="arenaWrapper">
+        <div class="arena-hud-strip">
+          <div class="hud-chip">
+            <span class="label">РІВЕНЬ:</span>
+            <span class="val-cyan" id="hudLayer">01</span>
+          </div>
+          <div class="hud-chip">
+            <span class="label">CREDS:</span>
+            <span class="val-green" id="hudCreds">000000</span>
+          </div>
+          <div class="hud-chip">
+            <span class="label">КОМБО:</span>
+            <span class="val-yellow" id="hudCombo">x1</span>
+          </div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- START SCREEN OVERLAY -->
+        <div class="modal-overlay" id="startOverlay">
+          <div class="modal-card">
+            <div class="modal-badge">НЕЙРОІНТЕРФЕЙС ГОТОВИЙ</div>
+            <h1 class="modal-title glitch-title">NETRUNNER:<br/>BREACH PROTOCOL</h1>
+            <p class="modal-desc">
+              Керуйте кібер-вузлом за допомогою <strong>WASD / Стрілок</strong> або <strong>миші / дотику</strong>, щоб перехоплювати зелені пакети даних та золоті ключі дешифрування. Уникайте червоних пасток захисту ICE, інакше шкала виявлення досягне 100% і випалить вашу деку.
+            </p>
+            <button class="cyber-btn yellow btn-large" id="btnJackIn">JACK IN // ПІДКЛЮЧИТИСЯ</button>
+          </div>
+        </div>
+
+        <!-- PAUSE SCREEN OVERLAY -->
+        <div class="modal-overlay hidden" id="pauseOverlay">
+          <div class="modal-card">
+            <div class="modal-badge">БУФЕР ПРИЗУПИНЕНО</div>
+            <h2 class="modal-title">З'ЄДНАННЯ НА ПАУЗІ</h2>
+            <p class="modal-desc">
+              Трафік заморожено. Протоколи стеження корпорації тимчасово призупинені.
+            </p>
+            <button class="cyber-btn btn-large" id="btnResume">ПРОДОВЖИТИ ЗЛАМ</button>
+          </div>
+        </div>
+
+        <!-- GAME OVER ("SYSTEM FLATLINED") OVERLAY -->
+        <div class="modal-overlay hidden" id="gameOverOverlay">
+          <div class="modal-card danger">
+            <div class="modal-badge">КРИТИЧНИЙ ЗБІЙ // TRACE 100%</div>
+            <h2 class="modal-title glitch-title">SYSTEM FLATLINED</h2>
+            <div class="stats-summary">
+              <div class="summary-cell">
+                <span class="s-label">ЗІБРАНО CREDS</span>
+                <span class="s-val" id="finalCreds">0</span>
+              </div>
+              <div class="summary-cell">
+                <span class="s-label">МАКС. КОМБО</span>
+                <span class="s-val" id="finalCombo">x1</span>
+              </div>
+              <div class="summary-cell">
+                <span class="s-label">РІВЕНЬ ЗЛАМУ</span>
+                <span class="s-val" id="finalLayer">01</span>
+              </div>
+            </div>
+            <div class="ghost-verdict" id="ghostVerdict">
+              <strong>[GHOST-7]:</strong> Зв'язок обірвано. Корпорати вже виїхали за твоєю адресою.
+            </div>
+            <button class="cyber-btn pink btn-large" id="btnReboot">REBOOT SYSTEM // ПЕРЕЗАПУСК</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Telemetry & A.I. CORE // GHOST-7 -->
+      <aside class="sidebar">
+        <!-- Telemetry Panel -->
+        <div class="cyber-panel">
+          <div class="panel-header">
+            <span>ТЕЛЕМЕТРІЯ ДЕКИ</span>
+            <span id="netStatusText" style="color: var(--neon-green);">ОНЛАЙН</span>
+          </div>
+
+          <div class="stat-block">
+            <div class="stat-row">
+              <span style="color: var(--neon-pink); font-weight: bold;">ВИЯВЛЕННЯ (TRACE)</span>
+              <span id="tracePercentText" style="color: var(--neon-pink); font-weight: bold;">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill trace" id="traceBar" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="stat-block">
+            <div class="stat-row">
+              <span style="color: var(--neon-green);">ПРОГРЕС РІВНЯ</span>
+              <span id="layerProgressText" style="color: var(--neon-cyan);">0 / 10</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill breach" id="breachBar" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="mini-card">
+              <span class="k">ПОТОК ДАНИХ</span>
+              <span class="v" id="speedMultiplierText">1.0x</span>
+            </div>
+            <div class="mini-card">
+              <span class="k">РЕКОРД CREDS</span>
+              <span class="v" id="highScoreText" style="color: var(--neon-yellow);">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- A.I. CORE // GHOST-7 Terminal -->
+        <div class="cyber-panel ai-terminal">
+          <div class="panel-header">
+            <span>A.I. CORE // GHOST-7</span>
+            <div class="ai-visualizer" id="aiVisualizer">
+              <div class="ai-bar"></div>
+              <div class="ai-bar"></div>
+              <div class="ai-bar"></div>
+              <div class="ai-bar"></div>
+              <div class="ai-bar"></div>
+            </div>
+          </div>
+          <div class="ai-log-feed" id="aiLogFeed"></div>
+        </div>
+
+        <!-- Visual Legend -->
+        <div class="cyber-panel legend-box">
+          <div class="legend-item">
+            <span class="dot-swatch" style="background: var(--neon-green); box-shadow: 0 0 6px var(--neon-green);"></span>
+            <span>DATA SHARD (+Creds)</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot-swatch" style="background: var(--neon-yellow); box-shadow: 0 0 6px var(--neon-yellow);"></span>
+            <span>DECRYPT (-Trace)</span>
+          </div>
+          <div class="legend-item">
+            <span class="dot-swatch" style="background: var(--neon-pink); box-shadow: 0 0 6px var(--neon-pink);"></span>
+            <span>ICE TRAP (+Trace)</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * MODULE 1: PROCEDURAL SYNTHWAVE & CYBERPUNK AUDIO ENGINE (WEB AUDIO API)
+     * Zero external sound files. Generates bass drone, clicks, chimes, alarms.
+     * ==========================================================================
+     */
+    class CyberSynth {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.masterGain = null;
+        this.droneOsc1 = null;
+        this.droneOsc2 = null;
+        this.droneFilter = null;
+        this.droneGain = null;
+        this.isDroneRunning = false;
+        this.bassStep = 0;
+        this.bassInterval = null;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.35;
+        this.masterGain.connect(this.ctx.destination);
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.35, this.ctx.currentTime, 0.03);
+        }
+        return this.muted;
+      }
+
+      startCyberDrone() {
+        this.init();
+        if (!this.ctx || this.isDroneRunning) return;
+        this.isDroneRunning = true;
+
+        // Low-frequency dark synth bassline pulse
+        const notes = [55, 55, 65.41, 49.0, 55, 55, 73.42, 65.41]; // A1, C2, G1, D2
+        this.droneGain = this.ctx.createGain();
+        this.droneGain.gain.value = 0.16;
+
+        this.droneFilter = this.ctx.createBiquadFilter();
+        this.droneFilter.type = 'lowpass';
+        this.droneFilter.frequency.value = 210;
+        this.droneFilter.Q.value = 5;
+
+        this.droneOsc1 = this.ctx.createOscillator();
+        this.droneOsc1.type = 'sawtooth';
+        this.droneOsc1.frequency.value = notes[0];
+
+        this.droneOsc2 = this.ctx.createOscillator();
+        this.droneOsc2.type = 'triangle';
+        this.droneOsc2.frequency.value = notes[0] * 0.5;
+
+        this.droneOsc1.connect(this.droneFilter);
+        this.droneOsc2.connect(this.droneFilter);
+        this.droneFilter.connect(this.droneGain);
+        this.droneGain.connect(this.masterGain);
+
+        this.droneOsc1.start();
+        this.droneOsc2.start();
+
+        this.bassInterval = setInterval(() => {
+          if (!this.ctx || !this.isDroneRunning || this.muted) return;
+          const now = this.ctx.currentTime;
+          const freq = notes[this.bassStep % notes.length];
+          this.droneOsc1.frequency.setTargetAtTime(freq, now, 0.02);
+          this.droneOsc2.frequency.setTargetAtTime(freq * 0.5, now, 0.02);
+          this.droneFilter.frequency.setValueAtTime(340, now);
+          this.droneFilter.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+          this.bassStep++;
+        }, 260);
+      }
+
+      stopCyberDrone() {
+        this.isDroneRunning = false;
+        if (this.bassInterval) {
+          clearInterval(this.bassInterval);
+          this.bassInterval = null;
+        }
+        try {
+          if (this.droneOsc1) this.droneOsc1.stop();
+          if (this.droneOsc2) this.droneOsc2.stop();
+        } catch (e) {}
+        this.droneOsc1 = null;
+        this.droneOsc2 = null;
+      }
+
+      playClick() {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(1480, now + 0.045);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      playShardPickup(combo = 1) {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const pitchBoost = Math.min(combo, 12) * 38;
+        const baseFreq = 520 + pitchBoost;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.setValueAtTime(baseFreq * 1.25, now + 0.045);
+        osc.frequency.setValueAtTime(baseFreq * 1.5, now + 0.09);
+
+        gain.gain.setValueAtTime(0.26, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      playDecryptKey() {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const freqs = [587.33, 880, 1174.66, 1760];
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.04);
+          gain.gain.setValueAtTime(0.22, now + idx * 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.04 + 0.18);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + idx * 0.04);
+          osc.stop(now + idx * 0.04 + 0.19);
+        });
+      }
+
+      playIceDamage() {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+
+        // Harsh dual-sawtooth siren buzz
+        [145, 154].forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.linearRampToValueAtTime(72, now + 0.32);
+
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        });
+      }
+
+      playLayerUp() {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const chord = [440, 554.37, 659.25, 880];
+        chord.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now + i * 0.05);
+          gain.gain.setValueAtTime(0.14, now + i * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now + i * 0.05);
+          osc.stop(now + 0.46);
+        });
+      }
+
+      playFlatline() {
+        this.init();
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.85);
+
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.88);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.9);
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * MODULE 2: IN-GAME A.I. CORE // GHOST-7 TERMINAL ENGINE
+     * Typewriter commentary, voice visualizer animation & sarcastic reactions.
+     * ==========================================================================
+     */
+    class GhostAICore {
+      constructor(feedEl, visualizerEl) {
+        this.feedEl = feedEl;
+        this.bars = Array.from(visualizerEl.querySelectorAll('.ai-bar'));
+        this.queue = [];
+        this.isTyping = false;
+        this.lastMessageTime = 0;
+
+        setInterval(() => this.animateBars(), 95);
+      }
+
+      animateBars() {
+        this.bars.forEach((bar) => {
+          const h = this.isTyping ? (4 + Math.floor(Math.random() * 11)) : (3 + Math.floor(Math.random() * 3));
+          bar.style.height = `${h}px`;
+        });
+      }
+
+      say(text, tone = 'normal', priority = false) {
+        const now = Date.now();
+        if (!priority && now - this.lastMessageTime < 2800 && this.queue.length > 0) {
+          return;
+        }
+        if (priority) {
+          this.queue = [];
+        }
+        this.queue.push({ text, tone });
+        this.lastMessageTime = now;
+        if (!this.isTyping) {
+          this.processQueue();
+        }
+      }
+
+      processQueue() {
+        if (this.queue.length === 0) {
+          this.isTyping = false;
+          return;
+        }
+        this.isTyping = true;
+        const { text, tone } = this.queue.shift();
+
+        // Remove old blinking cursors
+        this.feedEl.querySelectorAll('.cursor-blink').forEach((c) => c.remove());
+
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `ai-msg ${tone}`;
+
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        const nowStr = new Date().toTimeString().slice(0, 8);
+        tag.textContent = `GHOST-7 [${nowStr}]`;
+
+        const bodySpan = document.createElement('span');
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor-blink';
+
+        msgDiv.appendChild(tag);
+        msgDiv.appendChild(bodySpan);
+        msgDiv.appendChild(cursor);
+        this.feedEl.appendChild(msgDiv);
+
+        // Keep max 7 messages in DOM
+        while (this.feedEl.children.length > 7) {
+          this.feedEl.removeChild(this.feedEl.firstChild);
+        }
+
+        let idx = 0;
+        const typeTimer = setInterval(() => {
+          bodySpan.textContent += text.charAt(idx);
+          idx++;
+          this.feedEl.scrollTop = this.feedEl.scrollHeight;
+          if (idx >= text.length) {
+            clearInterval(typeTimer);
+            setTimeout(() => this.processQueue(), 380);
+          }
+        }, 20);
+      }
+
+      clear() {
+        this.queue = [];
+        this.isTyping = false;
+        this.feedEl.innerHTML = '';
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * MODULE 3: MAIN GAME ENGINE ("NETRUNNER: BREACH PROTOCOL")
+     * ==========================================================================
+     */
+    class BreachGame {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.wrapper = document.getElementById('arenaWrapper');
+        this.appShell = document.getElementById('appShell');
+
+        this.synth = new CyberSynth();
+        this.ghost = new GhostAICore(
+          document.getElementById('aiLogFeed'),
+          document.getElementById('aiVisualizer')
+        );
+
+        // UI Elements
+        this.ui = {
+          startOverlay: document.getElementById('startOverlay'),
+          pauseOverlay: document.getElementById('pauseOverlay'),
+          gameOverOverlay: document.getElementById('gameOverOverlay'),
+          hudLayer: document.getElementById('hudLayer'),
+          hudCreds: document.getElementById('hudCreds'),
+          hudCombo: document.getElementById('hudCombo'),
+          tracePercentText: document.getElementById('tracePercentText'),
+          traceBar: document.getElementById('traceBar'),
+          layerProgressText: document.getElementById('layerProgressText'),
+          breachBar: document.getElementById('breachBar'),
+          speedMultiplierText: document.getElementById('speedMultiplierText'),
+          highScoreText: document.getElementById('highScoreText'),
+          netStatusText: document.getElementById('netStatusText'),
+          finalCreds: document.getElementById('finalCreds'),
+          finalCombo: document.getElementById('finalCombo'),
+          finalLayer: document.getElementById('finalLayer'),
+          ghostVerdict: document.getElementById('ghostVerdict'),
+          btnAudio: document.getElementById('btnAudio'),
+          btnPause: document.getElementById('btnPause')
+        };
+
+        // Game State
+        this.state = 'MENU'; // MENU, PLAYING, PAUSED, GAMEOVER
+        this.width = 800;
+        this.height = 600;
+        this.lastTime = 0;
+
+        this.creds = 0;
+        this.highScore = parseInt(localStorage.getItem('netrunner_highscore') || '0', 10);
+        this.ui.highScoreText.textContent = this.highScore;
+
+        this.combo = 1;
+        this.maxCombo = 1;
+        this.layer = 1;
+        this.shardsInLayer = 0;
+        this.shardsRequired = 10;
+        this.trace = 0; // 0 to 100
+
+        // Player Avatar (Cyber-Packet Node)
+        this.player = {
+          x: 400,
+          y: 450,
+          radius: 13,
+          speed: 440,
+          trail: [],
+          invulnTimer: 0,
+          lastMoveTime: performance.now(),
+          idleWarned: false
+        };
+
+        // Input State
+        this.keys = {};
+        this.pointerTarget = null;
+
+        // Entities & FX
+        this.entities = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.matrixColumns = [];
+        this.gridOffset = 0;
+        this.spawnTimer = 0;
+        this.shakeTimer = 0;
+        this.shakeIntensity = 0;
+
+        this.bindEvents();
+        this.resizeCanvas();
+        this.initMatrixRain();
+
+        // Initial AI boot message
+        this.ghost.say('Ядро GHOST-7 активовано. Очікую підключення нетраннера до шлюзу...', 'tactical', true);
+
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      bindEvents() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        // Keyboard controls
+        window.addEventListener('keydown', (e) => {
+          this.keys[e.code] = true;
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+          }
+          if ((e.code === 'KeyP' || e.code === 'Escape') && (this.state === 'PLAYING' || this.state === 'PAUSED')) {
+            this.togglePause();
+          }
+          if (e.code === 'Enter' && (this.state === 'MENU' || this.state === 'GAMEOVER')) {
+            this.startGame();
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          this.keys[e.code] = false;
+        });
+
+        // Mouse & Touch Direct Pilot Controls
+        const updatePointer = (clientX, clientY) => {
+          if (this.state !== 'PLAYING') return;
+          const rect = this.canvas.getBoundingClientRect();
+          this.pointerTarget = {
+            x: clientX - rect.left,
+            y: clientY - rect.top
+          };
+          this.player.lastMoveTime = performance.now();
+          this.player.idleWarned = false;
+        };
+
+        this.canvas.addEventListener('mousedown', (e) => updatePointer(e.clientX, e.clientY));
+        this.canvas.addEventListener('mousemove', (e) => {
+          if (e.buttons > 0 || this.pointerTarget !== null) {
+            updatePointer(e.clientX, e.clientY);
+          }
+        });
+        this.canvas.addEventListener('mouseleave', () => {
+          this.pointerTarget = null;
+        });
+
+        this.canvas.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          if (e.touches[0]) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+
+        // UI Buttons
+        document.getElementById('btnJackIn').addEventListener('click', () => {
+          this.synth.playClick();
+          this.startGame();
+        });
+
+        document.getElementById('btnReboot').addEventListener('click', () => {
+          this.synth.playClick();
+          this.startGame();
+        });
+
+        document.getElementById('btnResume').addEventListener('click', () => {
+          this.synth.playClick();
+          this.togglePause();
+        });
+
+        this.ui.btnPause.addEventListener('click', () => {
+          if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+            this.synth.playClick();
+            this.togglePause();
+          }
+        });
+
+        this.ui.btnAudio.addEventListener('click', () => {
+          const muted = this.synth.toggleMute();
+          this.ui.btnAudio.textContent = muted ? 'ЗВУК: ВИМК' : 'ЗВУК: УВІМК';
+          this.ui.btnAudio.classList.toggle('pink', muted);
+          this.ui.btnAudio.classList.toggle('yellow', !muted);
+          if (!muted) this.synth.playClick();
+        });
+      }
+
+      resizeCanvas() {
+        const rect = this.wrapper.getBoundingClientRect();
+        this.width = Math.max(280, Math.floor(rect.width));
+        this.height = Math.max(260, Math.floor(rect.height));
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+
+        // Keep player inside bounds on resize
+        this.player.x = Math.min(Math.max(this.player.radius + 8, this.player.x), this.width - this.player.radius - 8);
+        this.player.y = Math.min(Math.max(this.player.radius + 8, this.player.y), this.height - this.player.radius - 8);
+        this.initMatrixRain();
+      }
+
+      initMatrixRain() {
+        const cols = Math.floor(this.width / 26);
+        this.matrixColumns = [];
+        const glyphs = '01アイウエオカキクケコサシスセソタチツテトナニヌネノXYZ#$%';
+        for (let i = 0; i < cols; i++) {
+          this.matrixColumns.push({
+            x: i * 26 + 10,
+            y: Math.random() * this.height,
+            speed: 45 + Math.random() * 85,
+            char: glyphs[Math.floor(Math.random() * glyphs.length)]
+          });
+        }
+      }
+
+      triggerGlitchEffect(duration = 0.25, intensity = 8) {
+        this.shakeTimer = duration;
+        this.shakeIntensity = intensity;
+        this.appShell.classList.remove('screen-glitch');
+        void this.appShell.offsetWidth; // Force reflow
+        this.appShell.classList.add('screen-glitch');
+      }
+
+      startGame() {
+        this.state = 'PLAYING';
+        this.creds = 0;
+        this.combo = 1;
+        this.maxCombo = 1;
+        this.layer = 1;
+        this.shardsInLayer = 0;
+        this.shardsRequired = 10;
+        this.trace = 0;
+
+        this.entities = [];
+        this.particles = [];
+        this.floatingTexts = [];
+        this.spawnTimer = 0;
+
+        this.player.x = this.width * 0.5;
+        this.player.y = this.height * 0.78;
+        this.player.trail = [];
+        this.player.invulnTimer = 0.8;
+        this.player.lastMoveTime = performance.now();
+        this.player.idleWarned = false;
+        this.pointerTarget = null;
+
+        this.ui.startOverlay.classList.add('hidden');
+        this.ui.pauseOverlay.classList.add('hidden');
+        this.ui.gameOverOverlay.classList.add('hidden');
+        this.ui.netStatusText.textContent = 'ЗЛАМ АКТИВНИЙ';
+        this.ui.netStatusText.style.color = 'var(--neon-green)';
+
+        this.updateHUD();
+        this.triggerGlitchEffect(0.22, 6);
+        this.synth.startCyberDrone();
+
+        this.ghost.clear();
+        this.ghost.say("З'єднання встановлено. Не згори на першому ж фаєрволі, салага.", 'tactical', true);
+      }
+
+      togglePause() {
+        if (this.state === 'PLAYING') {
+          this.state = 'PAUSED';
+          this.ui.pauseOverlay.classList.remove('hidden');
+          this.ui.netStatusText.textContent = 'ПАУЗА';
+          this.ui.netStatusText.style.color = 'var(--neon-yellow)';
+        } else if (this.state === 'PAUSED') {
+          this.state = 'PLAYING';
+          this.lastTime = performance.now();
+          this.ui.pauseOverlay.classList.add('hidden');
+          this.ui.netStatusText.textContent = 'ЗЛАМ АКТИВНИЙ';
+          this.ui.netStatusText.style.color = 'var(--neon-green)';
+        }
+      }
+
+      gameOver() {
+        this.state = 'GAMEOVER';
+        this.synth.stopCyberDrone();
+        this.synth.playFlatline();
+        this.triggerGlitchEffect(0.45, 14);
+
+        if (this.creds > this.highScore) {
+          this.highScore = this.creds;
+          localStorage.setItem('netrunner_highscore', String(this.highScore));
+          this.ui.highScoreText.textContent = this.highScore;
+        }
+
+        this.ui.finalCreds.textContent = this.creds;
+        this.ui.finalCombo.textContent = `x${this.maxCombo}`;
+        this.ui.finalLayer.textContent = String(this.layer).padStart(2, '0');
+        this.ui.netStatusText.textContent = 'FLATLINED';
+        this.ui.netStatusText.style.color = 'var(--neon-pink)';
+
+        const verdicts = [
+          "Зв'язок обірвано. Корпорати вже виїхали за твоєю адресою.",
+          "Твій нейронний слід підсмажив захист ICE. Наступного разу рухайся швидше.",
+          "Класика для новачка: жадібність до даних згубила ще одного хакера.",
+          "Arasaka дякує за безкоштовні біометричні дані. Перезавантажуй деку!"
+        ];
+        const verdict = verdicts[Math.floor(Math.random() * verdicts.length)];
+        this.ui.ghostVerdict.innerHTML = `<strong>[GHOST-7]:</strong> ${verdict}`;
+
+        this.ui.gameOverOverlay.classList.remove('hidden');
+        this.ghost.say(verdict, 'normal', true);
+      }
+
+      updateHUD() {
+        this.ui.hudLayer.textContent = String(this.layer).padStart(2, '0');
+        this.ui.hudCreds.textContent = String(this.creds).padStart(6, '0');
+        this.ui.hudCombo.textContent = `x${this.combo}`;
+
+        const traceClamped = Math.min(100, Math.max(0, Math.round(this.trace)));
+        this.ui.tracePercentText.textContent = `${traceClamped}%`;
+        this.ui.traceBar.style.width = `${traceClamped}%`;
+
+        const layerPct = Math.min(100, Math.round((this.shardsInLayer / this.shardsRequired) * 100));
+        this.ui.layerProgressText.textContent = `${this.shardsInLayer} / ${this.shardsRequired}`;
+        this.ui.breachBar.style.width = `${layerPct}%`;
+
+        const speedMult = (1 + (this.layer - 1) * 0.18).toFixed(1);
+        this.ui.speedMultiplierText.textContent = `${speedMult}x`;
+      }
+
+      spawnEntity() {
+        const speedScale = 1 + (this.layer - 1) * 0.18;
+        const margin = 28;
+        const x = margin + Math.random() * (this.width - margin * 2);
+
+        // Determine entity type based on probabilities
+        const roll = Math.random();
+        if (roll < 0.44) {
+          // Green Data Shard (Target)
+          this.entities.push({
+            type: 'SHARD',
+            x,
+            y: -20,
+            radius: 11,
+            vy: (185 + Math.random() * 75) * speedScale,
+            vx: (Math.random() - 0.5) * 40,
+            angle: 0,
+            rotSpeed: (Math.random() - 0.5) * 4
+          });
+        } else if (roll < 0.52 && this.trace > 12) {
+          // Yellow Decrypt Key (Reduces Trace & Bonus Creds)
+          this.entities.push({
+            type: 'DECRYPT',
+            x,
+            y: -20,
+            radius: 12,
+            vy: (210 + Math.random() * 60) * speedScale,
+            vx: 0,
+            angle: 0,
+            rotSpeed: 3.5
+          });
+        } else {
+          // Red ICE Firewall / Virus Trap
+          const isWideBarrier = this.layer >= 2 && Math.random() < 0.35;
+          if (isWideBarrier) {
+            const barW = Math.min(this.width * 0.34, 95 + this.layer * 12);
+            this.entities.push({
+              type: 'ICE_BARRIER',
+              x: Math.max(barW / 2 + 12, Math.min(this.width - barW / 2 - 12, x)),
+              y: -20,
+              w: barW,
+              h: 16,
+              vy: (165 + Math.random() * 65) * speedScale,
+              vx: (this.layer >= 3 ? (Math.random() < 0.5 ? -65 : 65) : 0)
+            });
+          } else {
+            this.entities.push({
+              type: 'ICE_NODE',
+              x,
+              y: -20,
+              radius: 14 + Math.min(6, this.layer),
+              vy: (215 + Math.random() * 95) * speedScale,
+              vx: (Math.random() - 0.5) * (60 + this.layer * 15),
+              angle: 0,
+              rotSpeed: -4.2
+            });
+          }
+        }
+      }
+
+      spawnParticles(x, y, color, count = 14) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 60 + Math.random() * 210;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            size: 2 + Math.random() * 3,
+            color
+          });
+        }
+      }
+
+      addFloatingText(x, y, text, color) {
+        this.floatingTexts.push({
+          x,
+          y,
+          text,
+          color,
+          life: 0.85
+        });
+      }
+
+      update(dt, now) {
+        // Animate Matrix Rain & Cyber Grid even in Menu
+        this.gridOffset = (this.gridOffset + dt * (80 + this.layer * 20)) % 40;
+        this.matrixColumns.forEach((col) => {
+          col.y += col.speed * dt;
+          if (col.y > this.height + 20) {
+            col.y = -15;
+          }
+        });
+
+        if (this.shakeTimer > 0) {
+          this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+        }
+
+        if (this.state !== 'PLAYING') return;
+
+        // Passive Trace creep on higher layers
+        if (this.layer >= 2) {
+          this.trace += (0.55 + (this.layer - 2) * 0.35) * dt;
+        }
+
+        // Player Movement (Keyboard WASD/Arrows)
+        let moveX = 0;
+        let moveY = 0;
+        if (this.keys['ArrowLeft'] || this.keys['KeyA']) moveX -= 1;
+        if (this.keys['ArrowRight'] || this.keys['KeyD']) moveX += 1;
+        if (this.keys['ArrowUp'] || this.keys['KeyW']) moveY -= 1;
+        if (this.keys['ArrowDown'] || this.keys['KeyS']) moveY += 1;
+
+        if (moveX !== 0 || moveY !== 0) {
+          this.pointerTarget = null; // Keyboard overrides pointer target
+          const len = Math.hypot(moveX, moveY);
+          moveX /= len;
+          moveY /= len;
+          this.player.x += moveX * this.player.speed * dt;
+          this.player.y += moveY * this.player.speed * dt;
+          this.player.lastMoveTime = now;
+          this.player.idleWarned = false;
+        } else if (this.pointerTarget) {
+          const dx = this.pointerTarget.x - this.player.x;
+          const dy = this.pointerTarget.y - this.player.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 3) {
+            const step = Math.min(dist, this.player.speed * 1.35 * dt);
+            this.player.x += (dx / dist) * step;
+            this.player.y += (dy / dist) * step;
+          }
+        }
+
+        // Idle check for GHOST-7 sarcastic remark
+        if (!this.player.idleWarned && now - this.player.lastMoveTime > 4200) {
+          this.player.idleWarned = true;
+          this.ghost.say('Ти заснув за декою? Рухайся, ICE вже пеленгує твій порт!', 'warning');
+        }
+
+        // Clamp player to arena boundaries
+        const pad = this.player.radius + 8;
+        this.player.x = Math.max(pad, Math.min(this.width - pad, this.player.x));
+        this.player.y = Math.max(pad + 34, Math.min(this.height - pad, this.player.y));
+
+        // Update Player Trail
+        this.player.trail.push({ x: this.player.x, y: this.player.y });
+        if (this.player.trail.length > 14) {
+          this.player.trail.shift();
+        }
+
+        if (this.player.invulnTimer > 0) {
+          this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
+        }
+
+        // Entity Spawner
+        const spawnInterval = Math.max(0.24, 0.68 - (this.layer - 1) * 0.065);
+        this.spawnTimer += dt;
+        if (this.spawnTimer >= spawnInterval) {
+          this.spawnTimer = 0;
+          this.spawnEntity();
+        }
+
+        // Update Entities & Check Collisions
+        for (let i = this.entities.length - 1; i >= 0; i--) {
+          const ent = this.entities[i];
+          ent.y += ent.vy * dt;
+          if (ent.vx) {
+            ent.x += ent.vx * dt;
+            if (ent.x < 35 || ent.x > this.width - 35) ent.vx *= -1;
+          }
+          if (ent.rotSpeed) {
+            ent.angle += ent.rotSpeed * dt;
+          }
+
+          // Collision Detection
+          let hit = false;
+          if (ent.type === 'ICE_BARRIER') {
+            const halfW = ent.w / 2;
+            const halfH = ent.h / 2;
+            const closestX = Math.max(ent.x - halfW, Math.min(this.player.x, ent.x + halfW));
+            const closestY = Math.max(ent.y - halfH, Math.min(this.player.y, ent.y + halfH));
+            const dist = Math.hypot(this.player.x - closestX, this.player.y - closestY);
+            hit = dist < this.player.radius;
+          } else {
+            const dist = Math.hypot(this.player.x - ent.x, this.player.y - ent.y);
+            hit = dist < this.player.radius + ent.radius;
+          }
+
+          if (hit) {
+            if (ent.type === 'SHARD') {
+              // Collected Green Data Shard!
+              const gain = 100 * this.combo;
+              this.creds += gain;
+              this.combo = Math.min(16, this.combo + 1);
+              this.maxCombo = Math.max(this.maxCombo, this.combo);
+              this.shardsInLayer++;
+
+              this.synth.playShardPickup(this.combo);
+              this.spawnParticles(ent.x, ent.y, '#00ff41', 12);
+              this.addFloatingText(ent.x, ent.y - 10, `+${gain} CREDS`, '#00ff41');
+
+              if (this.combo === 5) {
+                this.ghost.say('Непогано. Твої пальці швидші, ніж протоколи безпеки Arasaka.', 'tactical');
+              } else if (this.combo === 10) {
+                this.ghost.say('Комбо x10! Ти ріжеш їхній фаєрвол як гарячий ніж масло!', 'tactical');
+              }
+
+              // Check Level Up
+              if (this.shardsInLayer >= this.shardsRequired) {
+                this.layer++;
+                this.shardsInLayer = 0;
+                this.shardsRequired += 3;
+                this.trace = Math.max(0, this.trace - 18);
+                this.synth.playLayerUp();
+                this.triggerGlitchEffect(0.25, 6);
+                this.addFloatingText(this.width / 2, this.height / 2, `РІВЕНЬ ${this.layer} ВІДКРИТО!`, '#00f3ff');
+                this.ghost.say(`Рівень ${this.layer} пройдено. Але далі починається справжнє пекло.`, 'warning', true);
+              }
+
+              this.entities.splice(i, 1);
+              continue;
+            } else if (ent.type === 'DECRYPT') {
+              // Golden Overclock / Trace Reducer
+              this.trace = Math.max(0, this.trace - 22);
+              const bonus = 250 * this.combo;
+              this.creds += bonus;
+              this.synth.playDecryptKey();
+              this.spawnParticles(ent.x, ent.y, '#fcee0a', 18);
+              this.addFloatingText(ent.x, ent.y - 12, `TRACE -22% // +${bonus}`, '#fcee0a');
+              this.ghost.say('Ключ дешифрування спрацював. Слід зачищено на 22%.', 'tactical');
+              this.entities.splice(i, 1);
+              continue;
+            } else if (ent.type === 'ICE_NODE' || ent.type === 'ICE_BARRIER') {
+              // Hit Red ICE Trap!
+              if (this.player.invulnTimer <= 0) {
+                this.trace = Math.min(100, this.trace + 26);
+                this.combo = 1;
+                this.player.invulnTimer = 0.75;
+                this.synth.playIceDamage();
+                this.triggerGlitchEffect(0.32, 11);
+                this.spawnParticles(this.player.x, this.player.y, '#ff0055', 22);
+                this.addFloatingText(this.player.x, this.player.y - 16, 'ICE HIT! TRACE +26%', '#ff0055');
+                this.ghost.say('Увага! Твій слід світиться як неонова вивіска. Ухиляйся!', 'normal', true);
+              }
+              this.entities.splice(i, 1);
+              continue;
+            }
+          }
+
+          // Off-screen cleanup
+          if (ent.y > this.height + 40) {
+            if (ent.type === 'SHARD' && this.combo > 1) {
+              this.combo = 1; // Reset combo if player misses a shard
+            }
+            this.entities.splice(i, 1);
+          }
+        }
+
+        // Update Particles
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        // Update Floating Texts
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatingTexts[i];
+          ft.y -= 42 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+        }
+
+        this.updateHUD();
+
+        // Check Flatline condition
+        if (this.trace >= 100) {
+          this.gameOver();
+        }
+      }
+
+      draw() {
+        const ctx = this.ctx;
+        ctx.save();
+
+        // Screen Shake offset
+        if (this.shakeTimer > 0) {
+          const sx = (Math.random() - 0.5) * this.shakeIntensity * 2;
+          const sy = (Math.random() - 0.5) * this.shakeIntensity * 2;
+          ctx.translate(sx, sy);
+        }
+
+        // Deep Cyber Void Background
+        ctx.fillStyle = '#040612';
+        ctx.fillRect(0, 0, this.width, this.height);
+
+        // Matrix Glyph Rain in Background
+        ctx.font = '13px monospace';
+        ctx.fillStyle = 'rgba(0, 255, 65, 0.11)';
+        this.matrixColumns.forEach((col) => {
+          ctx.fillText(col.char, col.x, col.y);
+        });
+
+        // Neon Perspective Cyber-Grid Corridor
+        ctx.strokeStyle = 'rgba(0, 243, 255, 0.12)';
+        ctx.lineWidth = 1;
+        const gridStep = 40;
+        for (let x = 0; x <= this.width; x += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, this.height);
+          ctx.stroke();
+        }
+        for (let y = this.gridOffset - gridStep; y <= this.height; y += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(this.width, y);
+          ctx.stroke();
+        }
+
+        // Side Corridor Neon Rails
+        ctx.strokeStyle = 'rgba(255, 0, 85, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(6, this.height);
+        ctx.moveTo(this.width - 6, 0);
+        ctx.lineTo(this.width - 6, this.height);
+        ctx.stroke();
+
+        // Render Entities
+        this.entities.forEach((ent) => {
+          ctx.save();
+          ctx.translate(ent.x, ent.y);
+
+          if (ent.type === 'SHARD') {
+            ctx.rotate(ent.angle);
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = '#00ff41';
+            ctx.strokeStyle = '#00ff41';
+            ctx.fillStyle = 'rgba(0, 255, 65, 0.25)';
+            ctx.lineWidth = 2;
+
+            // Diamond Data Shard
+            ctx.beginPath();
+            ctx.moveTo(0, -ent.radius);
+            ctx.lineTo(ent.radius * 0.8, 0);
+            ctx.lineTo(0, ent.radius);
+            ctx.lineTo(-ent.radius * 0.8, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (ent.type === 'DECRYPT') {
+            ctx.rotate(ent.angle);
+            ctx.shadowBlur = 16;
+            ctx.shadowColor = '#fcee0a';
+            ctx.strokeStyle = '#fcee0a';
+            ctx.fillStyle = 'rgba(252, 238, 10, 0.28)';
+            ctx.lineWidth = 2;
+
+            // Hexagon Decrypt Node
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const a = (k * Math.PI) / 3;
+              const px = Math.cos(a) * ent.radius;
+              const py = Math.sin(a) * ent.radius;
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (ent.type === 'ICE_NODE') {
+            ctx.rotate(ent.angle);
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#ff0055';
+            ctx.strokeStyle = '#ff0055';
+            ctx.fillStyle = 'rgba(255, 0, 85, 0.28)';
+            ctx.lineWidth = 2.2;
+
+            // Spiked Virus / ICE Trap
+            ctx.beginPath();
+            const spikes = 8;
+            for (let k = 0; k < spikes * 2; k++) {
+              const r = k % 2 === 0 ? ent.radius : ent.radius * 0.52;
+              const a = (k * Math.PI) / spikes;
+              const px = Math.cos(a) * r;
+              const py = Math.sin(a) * r;
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (ent.type === 'ICE_BARRIER') {
+            ctx.shadowBlur = 16;
+            ctx.shadowColor = '#ff0055';
+            ctx.fillStyle = 'rgba(255, 0, 85, 0.35)';
+            ctx.strokeStyle = '#ff0055';
+            ctx.lineWidth = 2;
+            ctx.fillRect(-ent.w / 2, -ent.h / 2, ent.w, ent.h);
+            ctx.strokeRect(-ent.w / 2, -ent.h / 2, ent.w, ent.h);
+
+            // Hazard stripes inside barrier
+            ctx.beginPath();
+            for (let sx = -ent.w / 2 + 8; sx < ent.w / 2 - 4; sx += 14) {
+              ctx.moveTo(sx, -ent.h / 2);
+              ctx.lineTo(sx - 6, ent.h / 2);
+            }
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        });
+
+        // Render Player Trail & Avatar
+        if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+          for (let i = 0; i < this.player.trail.length; i++) {
+            const pt = this.player.trail[i];
+            const ratio = (i + 1) / this.player.trail.length;
+            ctx.fillStyle = `rgba(0, 243, 255, ${ratio * 0.32})`;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, this.player.radius * ratio * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Blink during invulnerability frames
+          const visible = this.player.invulnTimer <= 0 || Math.floor(this.player.invulnTimer * 18) % 2 === 0;
+          if (visible) {
+            ctx.save();
+            ctx.translate(this.player.x, this.player.y);
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = '#00f3ff';
+            ctx.strokeStyle = '#00f3ff';
+            ctx.fillStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+
+            // Sleek Cyber-Arrowhead / Netrunner Probe
+            ctx.beginPath();
+            ctx.moveTo(0, -this.player.radius - 4);
+            ctx.lineTo(this.player.radius, this.player.radius);
+            ctx.lineTo(0, this.player.radius * 0.45);
+            ctx.lineTo(-this.player.radius, this.player.radius);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Render Particle Explosions
+        this.particles.forEach((p) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          ctx.restore();
+        });
+
+        // Render Floating Score / Damage Popups
+        this.floatingTexts.forEach((ft) => {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+          ctx.font = 'bold 13px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = ft.color;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      loop(timestamp) {
+        if (!this.lastTime) this.lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+        this.lastTime = timestamp;
+
+        this.update(dt, timestamp);
+        this.draw();
+
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }
+
+    // Boot Application on Window Load
+    window.addEventListener('load', () => {
+      window.netrunnerGame = new BreachGame();
+    });
+  </script>
+</body>
+</html>
