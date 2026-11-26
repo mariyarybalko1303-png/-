@@ -1,0 +1,2458 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEO-ORIGIN 2099 // 3D Cyberpunk First-Person RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070d;
+      font-family: 'Rajdhani', sans-serif;
+      color: #e2f1ff;
+    }
+    .font-cyber {
+      font-family: 'Orbitron', sans-serif;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    /* Cyber HUD aesthetic utilities */
+    .cyber-panel {
+      background: linear-gradient(135deg, rgba(8, 14, 28, 0.86) 0%, rgba(15, 23, 42, 0.78) 100%);
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      box-shadow: 0 0 18px rgba(0, 243, 255, 0.15), inset 0 0 12px rgba(0, 243, 255, 0.08);
+      backdrop-filter: blur(6px);
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    }
+    .cyber-panel-magenta {
+      background: linear-gradient(135deg, rgba(22, 8, 28, 0.88) 0%, rgba(36, 12, 46, 0.8) 100%);
+      border: 1px solid rgba(255, 0, 170, 0.55);
+      box-shadow: 0 0 20px rgba(255, 0, 170, 0.2);
+      backdrop-filter: blur(6px);
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    }
+    .cyber-btn {
+      background: linear-gradient(90deg, rgba(0, 243, 255, 0.18), rgba(255, 0, 170, 0.18));
+      border: 1px solid #00f3ff;
+      color: #ffffff;
+      transition: all 0.18s ease;
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+      cursor: pointer;
+    }
+    .cyber-btn:hover {
+      background: linear-gradient(90deg, rgba(0, 243, 255, 0.45), rgba(255, 0, 170, 0.4));
+      box-shadow: 0 0 18px rgba(0, 243, 255, 0.6);
+      transform: translateY(-1px);
+    }
+    .cyber-btn-active {
+      background: linear-gradient(90deg, rgba(0, 243, 255, 0.45), rgba(255, 0, 170, 0.35));
+      border-color: #ff00aa;
+      box-shadow: 0 0 18px rgba(255, 0, 170, 0.5);
+    }
+    /* Scanlines & Sandevistan screen fx */
+    .scanlines {
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%,
+        rgba(0, 0, 0, 0.22) 50%
+      );
+      background-size: 100% 4px;
+      pointer-events: none;
+    }
+    #sandevistan-overlay {
+      box-shadow: inset 0 0 110px rgba(0, 243, 255, 0.55), inset 0 0 40px rgba(255, 0, 170, 0.35);
+      background: radial-gradient(circle, rgba(0,243,255,0.03) 50%, rgba(0,210,255,0.18) 100%);
+      transition: opacity 0.25s ease;
+    }
+    #scanner-overlay {
+      box-shadow: inset 0 0 90px rgba(255, 196, 0, 0.35);
+      border: 2px solid rgba(255, 196, 0, 0.45);
+      transition: opacity 0.2s ease;
+    }
+    #damage-overlay {
+      box-shadow: inset 0 0 120px rgba(255, 20, 60, 0.75);
+      transition: opacity 0.15s ease;
+    }
+    /* Custom scrollbar for inventory */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(10, 15, 28, 0.8);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #00f3ff;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Main 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Fullscreen Visual FX Overlays -->
+  <div class="scanlines fixed inset-0 z-10 opacity-35"></div>
+  <div id="sandevistan-overlay" class="fixed inset-0 z-10 pointer-events-none opacity-0"></div>
+  <div id="scanner-overlay" class="fixed inset-0 z-10 pointer-events-none opacity-0"></div>
+  <div id="damage-overlay" class="fixed inset-0 z-10 pointer-events-none opacity-0"></div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="fixed inset-0 z-20 pointer-events-none hidden">
+    
+    <!-- Top Left: Vital Bars, Class, Zone & Active Contract -->
+    <div class="absolute top-4 left-4 flex flex-col gap-2.5 w-72 sm:w-80">
+      <div class="cyber-panel p-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span id="hud-class-badge" class="font-cyber text-xs tracking-widest px-2 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-300">NETRUNNER</span>
+          <span id="hud-credits" class="font-cyber text-sm text-amber-400 font-bold">€$ 250</span>
+        </div>
+        <!-- HP Bar -->
+        <div class="mb-2">
+          <div class="flex justify-between text-xs font-bold tracking-wider mb-0.5">
+            <span class="text-rose-400">БІО-МОНІТОР (HP)</span>
+            <span id="hud-hp-text" class="text-rose-200">100 / 100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-900/90 border border-rose-500/40 overflow-hidden">
+            <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-pink-500 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+        <!-- RAM Bar -->
+        <div>
+          <div class="flex justify-between text-xs font-bold tracking-wider mb-0.5">
+            <span class="text-cyan-400">КІБЕР-ДЕКА (RAM)</span>
+            <span id="hud-ram-text" class="text-cyan-200">100 / 100</span>
+          </div>
+          <div class="w-full h-2 bg-slate-900/90 border border-cyan-500/40 overflow-hidden">
+            <div id="hud-ram-bar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zone & Fixer Quest Tracker -->
+      <div class="cyber-panel p-3">
+        <div class="flex items-center justify-between border-b border-cyan-500/30 pb-1 mb-1.5">
+          <span class="text-[11px] uppercase tracking-widest text-slate-400">ЛОКАЦІЯ:</span>
+          <span id="hud-zone" class="font-cyber text-xs text-cyan-300 font-bold">НЕОНОВИЙ РИНОК</span>
+        </div>
+        <div class="text-[11px] uppercase tracking-widest text-fuchsia-400 font-bold mb-0.5">АКТИВНИЙ КОНТРАКТ</div>
+        <div id="hud-quest-title" class="text-sm font-bold text-white leading-tight">Поговори з Фіксером Вексом</div>
+        <div id="hud-quest-desc" class="text-xs text-slate-300 mt-0.5">Знайди Векса біля голографічної арки Неонового Ринку ([E]).</div>
+      </div>
+    </div>
+
+    <!-- Top Right: Live Mini-Radar -->
+    <div class="absolute top-4 right-4 flex flex-col items-end gap-2">
+      <div class="cyber-panel p-2 flex flex-col items-center">
+        <div class="flex justify-between w-full px-1 mb-1 text-[10px] font-cyber tracking-wider text-cyan-300">
+          <span>РАДАР v2.9</span>
+          <span id="hud-coords">0, 0</span>
+        </div>
+        <canvas id="radar-canvas" width="156" height="156" class="rounded border border-cyan-500/40 bg-slate-950/90"></canvas>
+        <div class="flex gap-2 mt-1.5 text-[10px] text-slate-300">
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-rose-500 inline-block"></i>Ворог</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></i>Авто</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-amber-400 inline-block"></i>Лут</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></i>NPC</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Crosshair & Context Interaction Prompt -->
+    <div class="absolute inset-0 flex flex-col items-center justify-center">
+      <!-- Dynamic Crosshair -->
+      <div id="crosshair" class="relative w-6 h-6 flex items-center justify-center transition-transform duration-75">
+        <div class="w-1 h-1 rounded-full bg-cyan-300 shadow-[0_0_6px_#00f3ff]"></div>
+        <div class="absolute top-0 w-0.5 h-1.5 bg-cyan-400/80"></div>
+        <div class="absolute bottom-0 w-0.5 h-1.5 bg-cyan-400/80"></div>
+        <div class="absolute left-0 h-0.5 w-1.5 bg-cyan-400/80"></div>
+        <div class="absolute right-0 h-0.5 w-1.5 bg-cyan-400/80"></div>
+      </div>
+
+      <!-- Target Status Bar (Enemy HP / Alertness) -->
+      <div id="target-info" class="mt-4 px-3 py-1 cyber-panel hidden text-center min-w-[180px]">
+        <div id="target-name" class="font-cyber text-xs text-rose-400 tracking-wider">КІБЕР-ОХОРОНЕЦЬ</div>
+        <div class="w-full h-1.5 bg-slate-900 mt-1 overflow-hidden">
+          <div id="target-hp-bar" class="h-full bg-rose-500" style="width: 100%"></div>
+        </div>
+        <div id="target-status" class="text-[10px] text-amber-300 mt-0.5 uppercase tracking-widest">ПАТРУЛЬ</div>
+      </div>
+
+      <!-- Context Interaction Prompt [E] -->
+      <div id="interact-prompt" class="mt-6 px-4 py-1.5 cyber-panel-magenta hidden items-center gap-2 animate-pulse">
+        <span class="font-cyber text-xs font-bold px-1.5 py-0.5 bg-fuchsia-500 text-black rounded-sm">E</span>
+        <span id="interact-text" class="text-sm font-bold tracking-wide text-white">Взаємодіяти</span>
+      </div>
+    </div>
+
+    <!-- Dialogue / Comms Subtitle Box -->
+    <div id="comms-box" class="absolute bottom-28 left-1/2 -translate-x-1/2 w-[92%] max-w-xl cyber-panel-magenta p-3.5 hidden">
+      <div class="flex items-center justify-between mb-1">
+        <span id="comms-speaker" class="font-cyber text-xs text-fuchsia-400 tracking-widest font-bold">ВЕКС // ФІКСЕР</span>
+        <span class="text-[10px] text-slate-400">[ВХІДНИЙ КАНАЛ]</span>
+      </div>
+      <p id="comms-text" class="text-sm sm:text-base text-slate-100 leading-snug"></p>
+    </div>
+
+    <!-- Vehicle Speedometer HUD (Shown when driving) -->
+    <div id="vehicle-hud" class="absolute bottom-24 right-4 cyber-panel p-3.5 hidden w-56">
+      <div class="flex justify-between items-center mb-1">
+        <span id="veh-name" class="font-cyber text-xs text-cyan-300">QUADRA V-TECH</span>
+        <span id="veh-nitro-tag" class="text-[10px] font-cyber px-1.5 py-0.5 bg-amber-500/20 border border-amber-400 text-amber-300">НІТРО [SHIFT]</span>
+      </div>
+      <div class="flex items-baseline gap-2">
+        <span id="veh-speed" class="font-cyber text-3xl font-black text-white">0</span>
+        <span class="text-xs text-cyan-400 font-bold">КМ/ГОД</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-900 mt-1.5 overflow-hidden">
+        <div id="veh-nitro-bar" class="h-full bg-gradient-to-r from-amber-500 to-cyan-400" style="width: 100%"></div>
+      </div>
+      <div class="text-[11px] text-slate-300 mt-1.5 flex justify-between">
+        <span>[C] Камера</span>
+        <span>[E] Вийти з авто</span>
+      </div>
+    </div>
+
+    <!-- Bottom Left: Toast Feed -->
+    <div id="toast-feed" class="absolute bottom-4 left-4 flex flex-col gap-1.5 max-w-xs"></div>
+
+    <!-- Bottom Right: Weapons & Cyberware Implants -->
+    <div id="combat-hud" class="absolute bottom-4 right-4 flex flex-col items-end gap-2">
+      <!-- Implants Row -->
+      <div class="flex gap-2">
+        <div id="implant-q" class="cyber-panel px-2.5 py-1.5 text-center border-amber-400/50">
+          <div class="font-cyber text-xs font-bold text-amber-300">[Q] СКАНЕР</div>
+          <div id="implant-q-status" class="text-[10px] text-emerald-400 font-bold">ГОТОВО</div>
+        </div>
+        <div id="implant-f" class="cyber-panel px-2.5 py-1.5 text-center border-cyan-400/50">
+          <div class="font-cyber text-xs font-bold text-cyan-300">[F] САНДЕВІСТАН</div>
+          <div id="implant-f-status" class="text-[10px] text-emerald-400 font-bold">ГОТОВО</div>
+        </div>
+        <div id="implant-e" class="cyber-panel px-2.5 py-1.5 text-center border-fuchsia-400/50">
+          <div class="font-cyber text-xs font-bold text-fuchsia-300">[E] КІБЕР-ЗЛАМ</div>
+          <div class="text-[10px] text-slate-300">15 RAM</div>
+        </div>
+      </div>
+
+      <!-- Weapons Bar -->
+      <div class="flex gap-2">
+        <div id="weap-slot-1" class="cyber-panel px-3 py-1.5 border-cyan-400">
+          <div class="text-[10px] text-cyan-400 font-cyber">[1] ІМПУЛЬС</div>
+          <div class="text-xs font-bold text-white">Пістолет M-10</div>
+        </div>
+        <div id="weap-slot-2" class="cyber-panel px-3 py-1.5 opacity-60">
+          <div class="text-[10px] text-fuchsia-400 font-cyber">[2] ПЛАЗМА</div>
+          <div class="text-xs font-bold text-white">Гвинтівка PR-9</div>
+        </div>
+        <div id="weap-slot-3" class="cyber-panel px-3 py-1.5 opacity-60">
+          <div class="text-[10px] text-amber-400 font-cyber">[3] КЛИНОК</div>
+          <div class="text-xs font-bold text-white">Енерго-Катана</div>
+        </div>
+      </div>
+      <div class="text-[11px] text-slate-400 bg-slate-950/70 px-2 py-0.5 rounded">
+        [TAB / I] Інвентар &nbsp;|&nbsp; [ESC] Пауза
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN INVENTORY MODAL (TAB or I) -->
+  <div id="inventory-modal" class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="cyber-panel w-full max-w-4xl p-6 flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between border-b border-cyan-500/40 pb-3 mb-4">
+        <div>
+          <h2 class="font-cyber text-2xl font-black text-cyan-300 tracking-wider">НЕЙРО-ІНВЕНТАР // NEO-OS 2099</h2>
+          <p class="text-xs text-slate-300">Керування спорядженням, медикаментами, енергоблоками та трофеями</p>
+        </div>
+        <div class="flex items-center gap-4">
+          <span id="inv-credits" class="font-cyber text-lg font-bold text-amber-400">€$ 250</span>
+          <button id="close-inv-btn" class="cyber-btn px-4 py-1.5 font-cyber text-xs font-bold">ЗАКРИТИ [TAB]</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 overflow-y-auto pr-1">
+        <!-- Left Column: Character Stats & Quick Actions -->
+        <div class="bg-slate-900/75 border border-cyan-500/30 p-4 rounded flex flex-col justify-between">
+          <div>
+            <h3 class="font-cyber text-sm text-fuchsia-400 mb-3 tracking-wider">ХАРАКТЕРИСТИКИ НОСІЯ</h3>
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between"><span class="text-slate-400">Клас:</span><span id="inv-class" class="font-bold text-cyan-300">Netrunner</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Здоров'я (HP):</span><span id="inv-hp" class="font-bold text-rose-400">100 / 100</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Пам'ять (RAM):</span><span id="inv-ram" class="font-bold text-cyan-400">100 / 100</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Бонус шкоди:</span><span id="inv-dmg-bonus" class="font-bold text-amber-300">+0%</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Швидкість зламу:</span><span id="inv-hack-bonus" class="font-bold text-emerald-300">1.0x</span></div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-700/70">
+              <h4 class="font-cyber text-xs text-cyan-300 mb-2">ШВИДКИЙ СИНТЕЗ (КРАФТ)</h4>
+              <button id="craft-medkit-btn" class="cyber-btn w-full py-2 px-3 text-xs font-bold mb-2 text-left flex justify-between">
+                <span>+ Створити Аптечку</span>
+                <span class="text-amber-300">€$ 60</span>
+              </button>
+              <button id="craft-ram-btn" class="cyber-btn w-full py-2 px-3 text-xs font-bold text-left flex justify-between">
+                <span>+ Батарея RAM</span>
+                <span class="text-amber-300">€$ 50</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-700/70 text-xs text-slate-400">
+            Підказка: Обшукуйте тіла переможених кібер-охоронців та дронів ([E]), щоб знайти рідкісні мікрочипи й деталі.
+          </div>
+        </div>
+
+        <!-- Right 2 Columns: Items Grid -->
+        <div class="md:col-span-2 bg-slate-900/75 border border-cyan-500/30 p-4 rounded">
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="font-cyber text-sm text-cyan-300 tracking-wider">ЗІБРАНІ ПРЕДМЕТИ ТА ТРОФЕЇ</h3>
+            <span id="inv-count" class="text-xs text-slate-400">0 предметів</span>
+          </div>
+          <div id="inv-items-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Dynamically populated item cards -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- START / CLASS SELECTION / PAUSE OVERLAY -->
+  <div id="start-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="cyber-panel w-full max-w-3xl p-6 sm:p-8 text-center relative overflow-hidden">
+      <div class="text-xs font-cyber tracking-[0.35em] text-fuchsia-400 mb-1">WEBGL // THREE.JS PROCEDURAL ENGINE</div>
+      <h1 class="font-cyber text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-fuchsia-400 tracking-wider mb-2">
+        NEO-ORIGIN 2099
+      </h1>
+      <p class="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-6">
+        Досліджуй неоновий мегаполіс та заміські Кібер-Пустки, керуй авто, зламуй охорону, використовуй Сандевістан і виконуй контракти Фіксера.
+      </p>
+
+      <!-- Character Class Selection -->
+      <div class="mb-6 text-left">
+        <div class="font-cyber text-xs text-cyan-300 tracking-widest mb-2.5 text-center">ОБЕРИ КЛАС КІБЕР-НАЙМАНЦЯ:</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button data-class="netrunner" class="class-card cyber-btn cyber-btn-active p-3.5 text-left">
+            <div class="font-cyber text-sm font-bold text-cyan-300">НЕТРАНЕР</div>
+            <div class="text-xs text-slate-300 mt-1">Макс. RAM: <span class="text-cyan-300 font-bold">140</span></div>
+            <div class="text-xs text-slate-300">Злам: <span class="text-emerald-300 font-bold">+40% швидше</span></div>
+            <div class="text-[11px] text-slate-400 mt-1.5">Майстер кібер-деки та дистанційного перевантаження дронів.</div>
+          </button>
+          <button data-class="solo" class="class-card cyber-btn p-3.5 text-left">
+            <div class="font-cyber text-sm font-bold text-rose-400">СОЛО (БОЄЦЬ)</div>
+            <div class="text-xs text-slate-300 mt-1">Макс. HP: <span class="text-rose-400 font-bold">150</span></div>
+            <div class="text-xs text-slate-300">Шкода зброї: <span class="text-amber-300 font-bold">+25%</span></div>
+            <div class="text-[11px] text-slate-400 mt-1.5">Важка броня та максимальна вогнева міць у ближньому бою.</div>
+          </button>
+          <button data-class="nomad" class="class-card cyber-btn p-3.5 text-left">
+            <div class="font-cyber text-sm font-bold text-amber-300">КОЧІВНИК</div>
+            <div class="text-xs text-slate-300 mt-1">HP / RAM: <span class="text-white font-bold">120 / 110</span></div>
+            <div class="text-xs text-slate-300">Авто Нітро & Біг: <span class="text-amber-300 font-bold">+30%</span></div>
+            <div class="text-[11px] text-slate-400 mt-1.5">Експерт Кібер-Пусток, швидкісного водіння та виживання.</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Controls Quick Guide -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-900/80 border border-cyan-500/25 p-3 rounded mb-6 text-left">
+        <div><span class="text-cyan-400 font-bold">WASD + Пробіл:</span> Рух / Стрибок</div>
+        <div><span class="text-cyan-400 font-bold">ЛКМ / 1-3:</span> Вогонь / Зброя</div>
+        <div><span class="text-amber-400 font-bold">Q / F:</span> Сканер / Сандевістан</div>
+        <div><span class="text-fuchsia-400 font-bold">E / TAB:</span> Авто-Лут-Діалог / Інвентар</div>
+      </div>
+
+      <button id="start-game-btn" class="cyber-btn px-10 py-3.5 font-cyber text-base sm:text-lg font-black tracking-widest text-white shadow-[0_0_25px_rgba(0,243,255,0.45)]">
+        ПІДКЛЮЧИТИСЬ ДО МЕРЕЖІ
+      </button>
+      <div id="pointer-hint" class="text-[11px] text-slate-400 mt-2.5">
+        Натисніть кнопку вище, щоб активувати огляд мишею (PointerLock) та звук
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * NEO-ORIGIN 2099 — COMPLETE SELF-CONTAINED 3D CYBERPUNK RPG
+ * Built with Three.js r128 + Web Audio API + Procedural Canvas Textures
+ * ============================================================================
+ */
+
+// ============================================================================
+// 1. PROCEDURAL WEB AUDIO SYNTHESIZER (NO EXTERNAL MP3s)
+// ============================================================================
+class CyberAudio {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.engineOsc = null;
+    this.engineGain = null;
+    this.ambientGain = null;
+    this.initialized = false;
+  }
+
+  init() {
+    if (this.initialized) {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioCtx();
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = 0.35;
+    this.masterGain.connect(this.ctx.destination);
+
+    // Continuous Engine Synth (muted until driving)
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineOsc.type = 'sawtooth';
+    this.engineOsc.frequency.value = 45;
+    const engineFilter = this.ctx.createBiquadFilter();
+    engineFilter.type = 'lowpass';
+    engineFilter.frequency.value = 180;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0.0;
+    this.engineOsc.connect(engineFilter);
+    engineFilter.connect(this.engineGain);
+    this.engineGain.connect(this.masterGain);
+    this.engineOsc.start();
+
+    // Subtle Cyberpunk Rain / Wind Noise Generator
+    const bufferSize = this.ctx.sampleRate * 2;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      output[i] = Math.random() * 2 - 1;
+    }
+    const whiteNoise = this.ctx.createBufferSource();
+    whiteNoise.buffer = noiseBuffer;
+    whiteNoise.loop = true;
+
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 950;
+    rainFilter.Q.value = 0.7;
+
+    this.ambientGain = this.ctx.createGain();
+    this.ambientGain.gain.value = 0.045;
+    whiteNoise.connect(rainFilter);
+    rainFilter.connect(this.ambientGain);
+    this.ambientGain.connect(this.masterGain);
+    whiteNoise.start();
+
+    this.initialized = true;
+  }
+
+  updateEngine(speedRatio, isDriving) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    if (isDriving) {
+      this.engineGain.gain.setTargetAtTime(0.14 + speedRatio * 0.08, now, 0.08);
+      this.engineOsc.frequency.setTargetAtTime(42 + speedRatio * 95, now, 0.08);
+    } else {
+      this.engineGain.gain.setTargetAtTime(0.0, now, 0.1);
+    }
+  }
+
+  playShot(type = 'pistol') {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    if (type === 'pistol') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(760, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else if (type === 'rifle') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === 'katana') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.22);
+      gain.gain.setValueAtTime(0.3, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else if (type === 'enemy') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.16);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
+  }
+
+  playScanner() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(1240, now + 0.35);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  }
+
+  playSandevistan(active) {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    if (active) {
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.55);
+    } else {
+      osc.frequency.setValueAtTime(80, now);
+      osc.frequency.exponentialRampToValueAtTime(360, now + 0.3);
+    }
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.55);
+  }
+
+  playPickup() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.setValueAtTime(880, now + 0.08);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  playAlertBeep() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.setValueAtTime(820, now + 0.07);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+}
+
+const audio = new CyberAudio();
+
+// ============================================================================
+// 2. PROCEDURAL CANVAS TEXTURE GENERATOR
+// ============================================================================
+function createBuildingTexture(district) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  if (district === 'corp') {
+    ctx.fillStyle = '#09111e';
+    ctx.fillRect(0, 0, 256, 512);
+    // Sleek glass grid
+    for (let y = 12; y < 500; y += 24) {
+      for (let x = 10; x < 246; x += 28) {
+        const lit = Math.random() > 0.35;
+        ctx.fillStyle = lit ? (Math.random() > 0.2 ? '#1e4e79' : '#38bdf8') : '#0d1b2a';
+        ctx.fillRect(x, y, 20, 14);
+      }
+    }
+    // Gold/Cyan vertical accent strip
+    ctx.fillStyle = '#00f3ff';
+    ctx.fillRect(4, 0, 3, 512);
+    ctx.fillRect(249, 0, 3, 512);
+  } else if (district === 'market') {
+    ctx.fillStyle = '#141124';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let y = 16; y < 496; y += 32) {
+      for (let x = 14; x < 240; x += 38) {
+        const r = Math.random();
+        ctx.fillStyle = r > 0.65 ? '#ff00aa' : r > 0.35 ? '#00f3ff' : '#1f1b38';
+        ctx.fillRect(x, y, 26, 18);
+      }
+    }
+  } else {
+    // Industrial Slums
+    ctx.fillStyle = '#1a1817';
+    ctx.fillRect(0, 0, 256, 512);
+    // Rust & grime streaks
+    ctx.fillStyle = '#29221e';
+    ctx.fillRect(0, 0, 256, 40);
+    for (let y = 24; y < 490; y += 44) {
+      for (let x = 18; x < 238; x += 54) {
+        ctx.fillStyle = Math.random() > 0.55 ? '#f59e0b' : '#262322';
+        ctx.fillRect(x, y, 34, 22);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createNeonSignTexture(text, color1 = '#00f3ff', color2 = '#ff00aa') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#070a14';
+  ctx.fillRect(0, 0, 512, 128);
+
+  ctx.strokeStyle = color1;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 496, 112);
+
+  ctx.font = 'bold 46px Orbitron, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = color2;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, 256, 66);
+
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createGroundTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Dark asphalt base
+  ctx.fillStyle = '#111520';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle asphalt grain
+  for (let i = 0; i < 4000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.12)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+
+  // Cyan grid / road tile lines
+  ctx.strokeStyle = 'rgba(0, 243, 255, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, 508, 508);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(45, 45);
+  return tex;
+}
+
+function createBadlandsTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#5c3a24';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 5000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? '#6e472d' : '#472b19';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(35, 35);
+  return tex;
+}
+
+// ============================================================================
+// 3. GAME STATE & CONFIGURATION
+// ============================================================================
+const CLASSES = {
+  netrunner: { name: 'НЕТРАНЕР', maxHp: 100, maxRam: 140, dmgMult: 1.0, hackMult: 1.4, speedMult: 1.0, nitroMult: 1.0 },
+  solo:      { name: 'СОЛО',     maxHp: 150, maxRam: 90,  dmgMult: 1.25, hackMult: 1.0, speedMult: 1.0, nitroMult: 1.0 },
+  nomad:     { name: 'КОЧІВНИК', maxHp: 120, maxRam: 110, dmgMult: 1.1, hackMult: 1.1, speedMult: 1.25, nitroMult: 1.3 }
+};
+
+const state = {
+  started: false,
+  paused: true,
+  inventoryOpen: false,
+  selectedClass: 'netrunner',
+  hp: 100,
+  maxHp: 100,
+  ram: 140,
+  maxRam: 140,
+  credits: 250,
+  weapon: 1, // 1: Pistol, 2: Rifle, 3: Katana
+  weaponCooldown: 0,
+  swingAnim: 0,
+  scannerActive: false,
+  scannerTimer: 0,
+  scannerCooldown: 0,
+  sandevistanActive: false,
+  sandevistanCooldown: 0,
+  drivingVehicle: null,
+  vehicleCamMode: 0, // 0: Third-person chase, 1: First-person hood/cockpit
+  inventory: [
+    { id: 'medkit', name: 'Біо-Стим Аптечка', type: 'consumable', desc: 'Відновлює +45 HP', value: 40, count: 2 },
+    { id: 'ramcell', name: 'Батарея RAM-X', type: 'consumable', desc: 'Відновлює +50 RAM', value: 35, count: 2 },
+    { id: 'chip_alpha', name: 'Шифр-Чип OriginCorp', type: 'loot', desc: 'Цінні корпоративні дані. Можна продати.', value: 120, count: 1 }
+  ],
+  quest: {
+    stage: 0, // 0: Talk to Vex, 1: Clear Slums Drones/Guards, 2: Badlands Outpost Data, 3: Completed / Free Roam
+    title: 'Поговори з Фіксером Вексом',
+    desc: 'Знайди Векса біля голографічної арки Неонового Ринку ([E]).',
+    progress: 0,
+    target: 3
+  }
+};
+
+// ============================================================================
+// 4. THREE.JS SCENE, CAMERA, RENDERER & LIGHTING
+// ============================================================================
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060a14);
+scene.fog = new THREE.FogExp2(0x070d1a, 0.0052);
+
+const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.1, 650);
+camera.rotation.order = 'YXZ';
+
+// Ambient & Directional Cyberpunk Lighting
+const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x1e1b4b, 0.85);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xa5f3fc, 0.75);
+dirLight.position.set(80, 160, 60);
+scene.add(dirLight);
+
+// ============================================================================
+// 5. WORLD BUILDING: METROPOLIS (3 DISTRICTS) + CYBER-BADLANDS
+// ============================================================================
+const colliders = []; // Static AABB boxes { minX, maxX, minZ, maxZ }
+const neonLights = [];
+
+const texCorp = createBuildingTexture('corp');
+const texMarket = createBuildingTexture('market');
+const texSlums = createBuildingTexture('slums');
+
+// Metropolis Ground (-220 to +220)
+const cityGround = new THREE.Mesh(
+  new THREE.PlaneGeometry(440, 440),
+  new THREE.MeshStandardMaterial({ map: createGroundTexture(), roughness: 0.65, metalness: 0.25 })
+);
+cityGround.rotation.x = -Math.PI / 2;
+scene.add(cityGround);
+
+// Badlands Ground (East beyond city gate: X from +220 to +760)
+const badlandsGround = new THREE.Mesh(
+  new THREE.PlaneGeometry(540, 560),
+  new THREE.MeshStandardMaterial({ map: createBadlandsTexture(), roughness: 0.92, metalness: 0.05 })
+);
+badlandsGround.rotation.x = -Math.PI / 2;
+badlandsGround.position.set(490, -0.05, 0);
+scene.add(badlandsGround);
+
+// Highway connecting Metropolis to Badlands (along Z = 0, X from -180 to +620)
+const mainRoad = new THREE.Mesh(
+  new THREE.PlaneGeometry(800, 22),
+  new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.5 })
+);
+mainRoad.rotation.x = -Math.PI / 2;
+mainRoad.position.set(220, 0.03, 0);
+scene.add(mainRoad);
+
+// Cross-city Avenue (along X = 0, Z from -200 to +200)
+const crossRoad = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 400),
+  new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.5 })
+);
+crossRoad.rotation.x = -Math.PI / 2;
+crossRoad.position.set(0, 0.03, 0);
+scene.add(crossRoad);
+
+// Road Neon Guide Strips
+const roadStripMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+const strip1 = new THREE.Mesh(new THREE.PlaneGeometry(780, 0.35), roadStripMat);
+strip1.rotation.x = -Math.PI / 2;
+strip1.position.set(220, 0.05, -9.5);
+scene.add(strip1);
+
+const strip2 = new THREE.Mesh(new THREE.PlaneGeometry(780, 0.35), roadStripMat);
+strip2.rotation.x = -Math.PI / 2;
+strip2.position.set(220, 0.05, 9.5);
+scene.add(strip2);
+
+// Helper to spawn a procedural skyscraper/building with collision
+function addBuilding(x, z, w, h, d, district, signText = null) {
+  const tex = district === 'corp' ? texCorp : district === 'market' ? texMarket : texSlums;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: district === 'corp' ? 0.25 : 0.75,
+    metalness: district === 'corp' ? 0.6 : 0.2
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, h / 2, z);
+  scene.add(mesh);
+
+  colliders.push({
+    minX: x - w / 2 - 0.8,
+    maxX: x + w / 2 + 0.8,
+    minZ: z - d / 2 - 0.8,
+    maxZ: z + d / 2 + 0.8
+  });
+
+  // Roof neon trim
+  const trimColor = district === 'corp' ? 0x38bdf8 : district === 'market' ? 0xff00aa : 0xf59e0b;
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.4, 0.6, d + 0.4),
+    new THREE.MeshBasicMaterial({ color: trimColor })
+  );
+  trim.position.set(x, h, z);
+  scene.add(trim);
+
+  if (signText) {
+    const signTex = createNeonSignTexture(
+      signText,
+      district === 'corp' ? '#38bdf8' : '#00f3ff',
+      district === 'market' ? '#ff00aa' : '#f59e0b'
+    );
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(w * 0.85, 16), 4),
+      new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+    );
+    signMesh.position.set(x, Math.min(h * 0.55, 14), z + (z < 0 ? d / 2 + 0.2 : -d / 2 - 0.2));
+    scene.add(signMesh);
+  }
+}
+
+// DISTRICT 1: NEON MARKET (West / Central-West: X < -20)
+const marketBuildings = [
+  [-45, -36, 22, 34, 22, 'NEO-ORIGIN'],
+  [-85, -38, 26, 42, 24, 'CYBER RAM'],
+  [-130, -35, 24, 30, 22, 'NOODLE 2099'],
+  [-45, 36, 22, 32, 22, 'TECH BAZAAR'],
+  [-88, 38, 26, 38, 24, 'SYNTH CLUB'],
+  [-135, 36, 25, 28, 24, 'RIPPERDOC'],
+  [-45, -85, 24, 45, 24, null],
+  [-95, -88, 28, 52, 26, null],
+  [-48, 85, 24, 40, 24, null],
+  [-96, 88, 28, 48, 26, null]
+];
+marketBuildings.forEach(b => addBuilding(b[0], b[1], b[2], b[3], b[4], 'market', b[5]));
+
+// Neon Market Holographic Archway near Spawn (-22, 0)
+const archGroup = new THREE.Group();
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.8, roughness: 0.2 });
+const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 2), pillarMat);
+leftPillar.position.set(-22, 7, -12);
+const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 2), pillarMat);
+rightPillar.position.set(-22, 7, 12);
+const topBanner = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5, 3.2, 26),
+  new THREE.MeshBasicMaterial({ map: createNeonSignTexture('NEO-ORIGIN // MARKET', '#00f3ff', '#ff00aa') })
+);
+topBanner.position.set(-22, 13.5, 0);
+archGroup.add(leftPillar, rightPillar, topBanner);
+scene.add(archGroup);
+
+// DISTRICT 2: CORPORATE CENTER "ORIGINCORP" (North-East City: X > 25, Z < -25)
+const corpBuildings = [
+  [48, -45, 28, 88, 28, 'ORIGIN CORP'],
+  [96, -48, 32, 115, 32, 'AETHER TOWER'],
+  [150, -45, 30, 95, 30, 'NEXUS BANK'],
+  [52, -105, 30, 125, 30, null],
+  [108, -108, 34, 140, 34, null],
+  [162, -102, 28, 90, 28, null]
+];
+corpBuildings.forEach(b => addBuilding(b[0], b[1], b[2], b[3], b[4], 'corp', b[5]));
+
+// Giant Floating OriginCorp Hologram Cube
+const holoCube = new THREE.Mesh(
+  new THREE.OctahedronGeometry(7, 0),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })
+);
+holoCube.position.set(72, 34, -22);
+scene.add(holoCube);
+
+// DISTRICT 3: INDUSTRIAL SLUMS (South-East City: X > 25, Z > 25)
+const slumBuildings = [
+  [48, 42, 24, 22, 22, 'SCRAP YARD'],
+  [92, 44, 26, 26, 24, 'SECTOR 7'],
+  [142, 42, 28, 24, 24, 'FOUNDRY'],
+  [52, 92, 26, 28, 26, null],
+  [100, 95, 28, 30, 26, null],
+  [150, 92, 26, 25, 26, null]
+];
+slumBuildings.forEach(b => addBuilding(b[0], b[1], b[2], b[3], b[4], 'slums', b[5]));
+
+// City Perimeter Wall & Badlands Checkpoint Gate at X = 215
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.4 });
+const northWall = new THREE.Mesh(new THREE.BoxGeometry(8, 24, 195), wallMat);
+northWall.position.set(215, 12, -112);
+scene.add(northWall);
+colliders.push({ minX: 210, maxX: 220, minZ: -210, maxZ: -14.5 });
+
+const southWall = new THREE.Mesh(new THREE.BoxGeometry(8, 24, 195), wallMat);
+southWall.position.set(215, 12, 112);
+scene.add(southWall);
+colliders.push({ minX: 210, maxX: 220, minZ: 14.5, maxZ: 210 });
+
+const gateSign = new THREE.Mesh(
+  new THREE.PlaneGeometry(28, 4.5),
+  new THREE.MeshBasicMaterial({ map: createNeonSignTexture('КПП ПУСТКИ // BADLANDS', '#f59e0b', '#ef4444'), side: THREE.DoubleSide })
+);
+gateSign.rotation.y = -Math.PI / 2;
+gateSign.position.set(214, 15, 0);
+scene.add(gateSign);
+
+// CYBER-BADLANDS LANDMARKS (X from 250 to 650)
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.95 });
+const mesaLocations = [
+  [290, -75, 24, 32], [350, 85, 30, 40], [430, -90, 36, 48],
+  [480, 95, 28, 35], [560, -65, 34, 44], [580, 70, 26, 30]
+];
+mesaLocations.forEach(([mx, mz, rad, h]) => {
+  const mesa = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.55, rad, h, 7), rockMat);
+  mesa.position.set(mx, h / 2, mz);
+  scene.add(mesa);
+  colliders.push({ minX: mx - rad * 0.7, maxX: mx + rad * 0.7, minZ: mz - rad * 0.7, maxZ: mz + rad * 0.7 });
+});
+
+// Abandoned Badlands Hangar (Outpost at X = 420, Z = -32)
+const hangar = new THREE.Mesh(
+  new THREE.CylinderGeometry(14, 14, 28, 12, 1, false, 0, Math.PI),
+  new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide })
+);
+hangar.rotation.z = Math.PI / 2;
+hangar.rotation.y = Math.PI / 2;
+hangar.position.set(420, 0, -34);
+scene.add(hangar);
+
+// Solar Panel Array & Rusted Comms Tower in Badlands
+const solarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.15 });
+for (let i = 0; i < 6; i++) {
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 10), solarMat);
+  panel.position.set(320 + i * 14, 3.2, 34);
+  panel.rotation.x = 0.45;
+  scene.add(panel);
+}
+
+const commsTower = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.6, 3.5, 65, 6),
+  new THREE.MeshStandardMaterial({ color: 0x7c2d12, wireframe: true })
+);
+commsTower.position.set(465, 32.5, 42);
+scene.add(commsTower);
+
+const towerBeacon = new THREE.Mesh(
+  new THREE.SphereGeometry(1.2, 8, 8),
+  new THREE.MeshBasicMaterial({ color: 0xff2244 })
+);
+towerBeacon.position.set(465, 66, 42);
+scene.add(towerBeacon);
+
+// Atmosphere Particles (Cyber-Rain in City + Dust in Badlands)
+const rainCount = 1400;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainPos[i * 3] = (Math.random() - 0.3) * 520;
+  rainPos[i * 3 + 1] = Math.random() * 65;
+  rainPos[i * 3 + 2] = (Math.random() - 0.5) * 320;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.28, transparent: true, opacity: 0.55 });
+const rainSystem = new THREE.Points(rainGeo, rainMat);
+scene.add(rainSystem);
+
+// ============================================================================
+// 6. FIRST-PERSON PROCEDURAL WEAPON VIEWMODEL
+// ============================================================================
+const weaponHolder = new THREE.Group();
+camera.add(weaponHolder);
+scene.add(camera);
+
+function buildWeaponModels() {
+  // 1: Impulse Pistol
+  const pistol = new THREE.Group();
+  const pBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.12, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.25 })
+  );
+  const pNeon = new THREE.Mesh(
+    new THREE.BoxGeometry(0.086, 0.02, 0.28),
+    new THREE.MeshBasicMaterial({ color: 0x00f3ff })
+  );
+  pNeon.position.y = 0.03;
+  pistol.add(pBody, pNeon);
+  pistol.position.set(0.28, -0.24, -0.45);
+
+  // 2: Plasma Rifle
+  const rifle = new THREE.Group();
+  const rBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.15, 0.62),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.3 })
+  );
+  const rCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.04, 0.45),
+    new THREE.MeshBasicMaterial({ color: 0xff00aa })
+  );
+  rCore.position.y = 0.02;
+  rifle.add(rBody, rCore);
+  rifle.position.set(0.3, -0.25, -0.52);
+  rifle.visible = false;
+
+  // 3: Energy Katana
+  const katana = new THREE.Group();
+  const hilt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.025, 0.24, 8),
+    new THREE.MeshStandardMaterial({ color: 0x111827 })
+  );
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.014, 0.88, 0.045),
+    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+  );
+  blade.position.y = 0.52;
+  katana.add(hilt, blade);
+  katana.position.set(0.34, -0.35, -0.48);
+  katana.rotation.set(0.28, -0.15, 0.18);
+  katana.visible = false;
+
+  weaponHolder.add(pistol, rifle, katana);
+  return { pistol, rifle, katana };
+}
+
+const viewModels = buildWeaponModels();
+
+function switchWeapon(num) {
+  if (state.drivingVehicle) return;
+  state.weapon = num;
+  viewModels.pistol.visible = num === 1;
+  viewModels.rifle.visible = num === 2;
+  viewModels.katana.visible = num === 3;
+
+  [1, 2, 3].forEach(i => {
+    const el = document.getElementById(`weap-slot-${i}`);
+    if (i === num) {
+      el.classList.remove('opacity-60');
+      el.classList.add('border-cyan-400');
+    } else {
+      el.classList.add('opacity-60');
+      el.classList.remove('border-cyan-400');
+    }
+  });
+}
+
+// ============================================================================
+// 7. DRIVABLE VEHICLES (CYBER-CARS & BADLANDS BUGGY)
+// ============================================================================
+const vehicles = [];
+
+function createVehicle(x, z, name, colorHex, isBuggy = false) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+
+  // Chassis
+  const bodyGeo = isBuggy ? new THREE.BoxGeometry(2.5, 1.0, 4.4) : new THREE.BoxGeometry(2.3, 0.95, 4.7);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.75, roughness: 0.22 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = 0.85;
+  group.add(body);
+
+  // Cabin / Windshield
+  const cabinGeo = isBuggy ? new THREE.BoxGeometry(1.9, 0.75, 2.0) : new THREE.BoxGeometry(1.95, 0.65, 2.3);
+  const cabinMat = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.9, roughness: 0.1 });
+  const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+  cabin.position.set(0, 1.55, -0.2);
+  group.add(cabin);
+
+  // Neon Underglow & Taillight Strip
+  const neonColor = isBuggy ? 0xf59e0b : 0x00f3ff;
+  const tailLight = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.16, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0xff0055 })
+  );
+  tailLight.position.set(0, 1.05, -2.36);
+  group.add(tailLight);
+
+  const headLight = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 0.14, 0.1),
+    new THREE.MeshBasicMaterial({ color: neonColor })
+  );
+  headLight.position.set(0, 0.85, 2.36);
+  group.add(headLight);
+
+  // 4 Wheels
+  const wheelGeo = new THREE.CylinderGeometry(isBuggy ? 0.56 : 0.45, isBuggy ? 0.56 : 0.45, 0.36, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+  const wheelOffsets = [
+    [-1.2, 0.48, 1.45], [1.2, 0.48, 1.45],
+    [-1.2, 0.48, -1.45], [1.2, 0.48, -1.45]
+  ];
+  wheelOffsets.forEach(([wx, wy, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(wx, wy, wz);
+    group.add(w);
+  });
+
+  // Scanner Highlight Ring
+  const scanRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.8, 3.1, 24),
+    new THREE.MeshBasicMaterial({ color: 0x00f3ff, side: THREE.DoubleSide })
+  );
+  scanRing.rotation.x = -Math.PI / 2;
+  scanRing.position.y = 0.08;
+  scanRing.visible = false;
+  group.add(scanRing);
+
+  scene.add(group);
+  vehicles.push({
+    mesh: group,
+    scanRing,
+    name,
+    isBuggy,
+    speed: 0,
+    steer: 0,
+    nitro: 100
+  });
+}
+
+// Spawn Vehicles in Metropolis & Badlands Border
+createVehicle(-10, -7, 'QUADRA TURBO-R', 0x1e293b, false);
+createVehicle(35, 7, 'MIZUTANI SHION', 0x31102f, false);
+createVehicle(195, -6, 'THORNTON NOMAD BUGGY', 0x452715, true);
+createVehicle(395, -18, 'BADLANDS INTERCEPTOR', 0x292524, true);
+
+// ============================================================================
+// 8. NPCs: PEACEFUL CITIZENS, GENERATIVE FIXER "VEX", & BALANCED ENEMIES
+// ============================================================================
+const citizens = [];
+const enemies = [];
+const lootBodies = [];
+const projectiles = [];
+
+const citizenDialogues = [
+  "Неоновий дощ знову заливає трущоби... Бережи свою кібер-деку від перегріву.",
+  "Кажуть, OriginCorp перекрили виїзд у Пустки посиленими дронами. Будь обережним.",
+  "Ти виглядаєш як найманець. Заглянь до Фіксера Векса біля арки — у нього завжди є робота.",
+  "На півночі височіють вежі OriginCorp. Там крутяться мільйони євродоларів, але охорона не спить.",
+  "Якщо сідаєш за кермо кібер-кара, тисни Shift для нітро — на трасі до Пусток це рятує життя."
+];
+
+function createHumanoidMesh(coatColor, visorColor, isEnemy = false) {
+  const group = new THREE.Group();
+
+  // Legs
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.85, 0.26), legMat);
+  leftLeg.position.set(-0.16, 0.425, 0);
+  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.85, 0.26), legMat);
+  rightLeg.position.set(0.16, 0.425, 0);
+
+  // Torso / Coat
+  const torso = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 0.85, 0.36),
+    new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.6 })
+  );
+  torso.position.y = 1.25;
+
+  // Head + Glowing Cyber Visor
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.38, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0xd1a384 })
+  );
+  head.position.y = 1.92;
+
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.38, 0.1, 0.12),
+    new THREE.MeshBasicMaterial({ color: visorColor })
+  );
+  visor.position.set(0, 1.94, 0.16);
+
+  group.add(leftLeg, rightLeg, torso, head, visor);
+
+  if (isEnemy) {
+    // Shoulder armor + Weapon
+    const shoulder = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.2, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7 })
+    );
+    shoulder.position.y = 1.62;
+    const gun = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.14, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x090d16 })
+    );
+    gun.position.set(0.36, 1.32, 0.28);
+    group.add(shoulder, gun);
+  }
+
+  // Scanner Highlight Ring
+  const scanRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.85, 20),
+    new THREE.MeshBasicMaterial({ color: isEnemy ? 0xff2255 : 0x10b981, side: THREE.DoubleSide })
+  );
+  scanRing.rotation.x = -Math.PI / 2;
+  scanRing.position.y = 0.06;
+  scanRing.visible = false;
+  group.add(scanRing);
+
+  return { group, leftLeg, rightLeg, scanRing };
+}
+
+// Create AI Fixer "VEX" near Neon Market Arch (-18, 11)
+const fixerRig = createHumanoidMesh(0x581c87, 0xff00aa, false);
+fixerRig.group.position.set(-18, 0, 11);
+fixerRig.group.rotation.y = Math.PI * 0.8;
+scene.add(fixerRig.group);
+
+const fixerBeacon = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8),
+  new THREE.MeshBasicMaterial({ color: 0xff00aa, transparent: true, opacity: 0.55 })
+);
+fixerBeacon.position.set(-18, 1.6, 11);
+scene.add(fixerBeacon);
+
+// Spawn Peaceful Citizens walking sidewalks
+const coatPalette = [0x1e3a8a, 0x065f46, 0x701a75, 0x374151, 0x7c2d12, 0x0f766e];
+const visorPalette = [0x00f3ff, 0xff00aa, 0xf59e0b, 0x34d399];
+
+for (let i = 0; i < 18; i++) {
+  const coat = coatPalette[i % coatPalette.length];
+  const visor = visorPalette[i % visorPalette.length];
+  const rig = createHumanoidMesh(coat, visor, false);
+
+  const cx = -130 + Math.random() * 270;
+  const cz = (Math.random() > 0.5 ? 1 : -1) * (13 + Math.random() * 45);
+  rig.group.position.set(cx, 0, cz);
+  scene.add(rig.group);
+
+  citizens.push({
+    rig,
+    dir: Math.random() * Math.PI * 2,
+    speed: 1.5 + Math.random() * 0.8,
+    walkPhase: Math.random() * 6,
+    panicTimer: 0,
+    pauseTimer: 0,
+    dialogue: citizenDialogues[i % citizenDialogues.length]
+  });
+}
+
+// Create Balanced Enemies (Cyber-Guards & Patrol Drones)
+function spawnEnemy(x, z, type = 'guard', zone = 'slums') {
+  if (type === 'drone') {
+    const group = new THREE.Group();
+    group.position.set(x, 2.4, z);
+
+    const hull = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 1),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.2 })
+    );
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff2244 })
+    );
+    eye.position.z = 0.55;
+
+    const scanRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.15, 20),
+      new THREE.MeshBasicMaterial({ color: 0xff2255, side: THREE.DoubleSide })
+    );
+    scanRing.rotation.x = -Math.PI / 2;
+    scanRing.position.y = -2.3;
+    scanRing.visible = false;
+
+    group.add(hull, eye, scanRing);
+    scene.add(group);
+
+    enemies.push({
+      id: Math.random(),
+      type: 'drone',
+      name: 'ПАТРУЛЬНИЙ ДРОН MK-4',
+      zone,
+      mesh: group,
+      scanRing,
+      homeX: x,
+      homeZ: z,
+      hp: 65,
+      maxHp: 65,
+      awareness: 0, // 0 to 100 (balanced gradual alert!)
+      alerted: false,
+      fireCooldown: 1.2 + Math.random(),
+      stunTimer: 0,
+      patrolAngle: Math.random() * Math.PI * 2
+    });
+  } else {
+    const rig = createHumanoidMesh(0x1f2937, 0xff2244, true);
+    rig.group.position.set(x, 0, z);
+    scene.add(rig.group);
+
+    enemies.push({
+      id: Math.random(),
+      type: 'guard',
+      name: zone === 'corp' ? 'ОХОРОНЕЦЬ ORIGINCORP' : 'КІБЕР-РЕЙДЕР',
+      zone,
+      mesh: rig.group,
+      rig,
+      scanRing: rig.scanRing,
+      homeX: x,
+      homeZ: z,
+      hp: 95,
+      maxHp: 95,
+      awareness: 0,
+      alerted: false,
+      fireCooldown: 1.4 + Math.random(),
+      stunTimer: 0,
+      patrolAngle: Math.random() * Math.PI * 2
+    });
+  }
+}
+
+// Spawn balanced enemy patrols across Slums, Corp Plaza, and Badlands Outpost
+spawnEnemy(58, 28, 'guard', 'slums');
+spawnEnemy(84, 34, 'drone', 'slums');
+spawnEnemy(118, 26, 'guard', 'slums');
+spawnEnemy(65, -28, 'guard', 'corp');
+spawnEnemy(115, -32, 'drone', 'corp');
+spawnEnemy(340, 14, 'drone', 'badlands');
+spawnEnemy(405, -22, 'guard', 'badlands');
+spawnEnemy(432, -26, 'guard', 'badlands');
+
+// ============================================================================
+// 9. PLAYER PHYSICS, INPUTS, & INTERACTION HELPERS
+// ============================================================================
+const player = {
+  pos: new THREE.Vector3(-28, 1.75, 0),
+  vel: new THREE.Vector3(0, 0, 0),
+  yaw: -Math.PI / 2,
+  pitch: 0,
+  onGround: true,
+  height: 1.75
+};
+camera.position.copy(player.pos);
+
+const keys = {};
+
+function showToast(msg, color = 'cyan') {
+  const feed = document.getElementById('toast-feed');
+  const el = document.createElement('div');
+  const borderCol = color === 'amber' ? 'border-amber-400 text-amber-200' : color === 'rose' ? 'border-rose-500 text-rose-200' : 'border-cyan-400 text-cyan-200';
+  el.className = `cyber-panel px-3 py-1.5 text-xs font-bold ${borderCol} transition-opacity duration-300`;
+  el.textContent = msg;
+  feed.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 320);
+  }, 3200);
+}
+
+let commsTimeout = null;
+function showComms(speaker, text) {
+  const box = document.getElementById('comms-box');
+  document.getElementById('comms-speaker').textContent = speaker;
+  document.getElementById('comms-text').textContent = text;
+  box.classList.remove('hidden');
+  clearTimeout(commsTimeout);
+  commsTimeout = setTimeout(() => {
+    box.classList.add('hidden');
+  }, 6000);
+}
+
+function addItemToInventory(itemTemplate) {
+  const existing = state.inventory.find(i => i.id === itemTemplate.id);
+  if (existing) {
+    existing.count += itemTemplate.count || 1;
+  } else {
+    state.inventory.push({ ...itemTemplate, count: itemTemplate.count || 1 });
+  }
+}
+
+// ============================================================================
+// 10. COMBAT, CYBERWARE (SCANNER, SANDEVISTAN, QUICKHACK), & LOOTING
+// ============================================================================
+function spawnProjectile(origin, dir, isPlayer, damage, colorHex) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(isPlayer ? 0.12 : 0.16, 6, 6),
+    new THREE.MeshBasicMaterial({ color: colorHex })
+  );
+  mesh.position.copy(origin);
+  scene.add(mesh);
+
+  projectiles.push({
+    mesh,
+    vel: dir.clone().multiplyScalar(isPlayer ? 68 : 26),
+    isPlayer,
+    damage,
+    life: 2.2
+  });
+}
+
+function triggerPanicInCitizens(originPos) {
+  citizens.forEach(c => {
+    if (c.rig.group.position.distanceTo(originPos) < 28) {
+      c.panicTimer = 4.5;
+      c.dir = Math.atan2(
+        c.rig.group.position.x - originPos.x,
+        c.rig.group.position.z - originPos.z
+      );
+    }
+  });
+}
+
+function performPlayerAttack() {
+  if (!state.started || state.paused || state.inventoryOpen || state.drivingVehicle) return;
+  if (state.weaponCooldown > 0) return;
+
+  const cls = CLASSES[state.selectedClass];
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+  if (state.weapon === 1) {
+    // Impulse Pistol
+    state.weaponCooldown = 0.26;
+    state.swingAnim = 1.0;
+    audio.playShot('pistol');
+    const muzzle = camera.position.clone().addScaledVector(forward, 0.7);
+    muzzle.y -= 0.12;
+    spawnProjectile(muzzle, forward, true, Math.round(28 * cls.dmgMult), 0x00f3ff);
+    triggerPanicInCitizens(player.pos);
+  } else if (state.weapon === 2) {
+    // Plasma Rifle
+    state.weaponCooldown = 0.14;
+    state.swingAnim = 0.7;
+    audio.playShot('rifle');
+    const muzzle = camera.position.clone().addScaledVector(forward, 0.8);
+    muzzle.y -= 0.12;
+    spawnProjectile(muzzle, forward, true, Math.round(22 * cls.dmgMult), 0xff00aa);
+    triggerPanicInCitizens(player.pos);
+  } else if (state.weapon === 3) {
+    // Energy Katana Melee Slash
+    state.weaponCooldown = 0.38;
+    state.swingAnim = 1.2;
+    audio.playShot('katana');
+    const meleeDmg = Math.round(58 * cls.dmgMult);
+    enemies.forEach(en => {
+      const toEnemy = en.mesh.position.clone().sub(player.pos);
+      if (toEnemy.length() < 3.6) {
+        toEnemy.normalize();
+        if (forward.dot(toEnemy) > 0.45) {
+          damageEnemy(en, meleeDmg);
+        }
+      }
+    });
+  }
+}
+
+function damageEnemy(en, dmg) {
+  en.hp -= dmg;
+  en.awareness = 100;
+  en.alerted = true;
+  showToast(`Влучання: -${dmg} HP`, 'cyan');
+
+  if (en.hp <= 0) {
+    killEnemy(en);
+  }
+}
+
+function killEnemy(en) {
+  const idx = enemies.indexOf(en);
+  if (idx === -1) return;
+  enemies.splice(idx, 1);
+  scene.remove(en.mesh);
+
+  // Create Lootable Fallen Body / Tech Container with Vertical Light Beacon
+  const lootGroup = new THREE.Group();
+  lootGroup.position.set(en.mesh.position.x, 0, en.mesh.position.z);
+
+  const bodyMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.32, 0.65),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+  );
+  bodyMesh.position.y = 0.16;
+
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.16, 2.6, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.7 })
+  );
+  beacon.position.y = 1.3;
+
+  lootGroup.add(bodyMesh, beacon);
+  scene.add(lootGroup);
+
+  // Generate procedural loot drops
+  const lootCredits = 35 + Math.floor(Math.random() * 55);
+  const lootItems = [];
+  if (Math.random() > 0.35) {
+    lootItems.push({ id: 'medkit', name: 'Біо-Стим Аптечка', type: 'consumable', desc: 'Відновлює +45 HP', value: 40, count: 1 });
+  }
+  if (Math.random() > 0.4) {
+    lootItems.push({ id: 'ramcell', name: 'Батарея RAM-X', type: 'consumable', desc: 'Відновлює +50 RAM', value: 35, count: 1 });
+  }
+  lootItems.push({
+    id: en.type === 'drone' ? 'drone_core' : 'cyber_chip',
+    name: en.type === 'drone' ? 'Ядро Дрона MK-4' : 'Військовий Нейрочип',
+    type: 'loot',
+    desc: 'Трофей з ворога. Можна продати в інвентарі.',
+    value: en.type === 'drone' ? 75 : 90,
+    count: 1
+  });
+
+  lootBodies.push({
+    mesh: lootGroup,
+    beacon,
+    credits: lootCredits,
+    items: lootItems,
+    label: en.name
+  });
+
+  showToast(`${en.name} нейтралізовано! [E] Обшукати тіло`, 'amber');
+
+  // Update Quest Progress if applicable
+  if (state.quest.stage === 1 && en.zone === 'slums') {
+    state.quest.progress++;
+    if (state.quest.progress >= 3) {
+      state.quest.stage = 2;
+      state.quest.title = 'Зачистка аванпосту в Пустках';
+      state.quest.desc = 'Виїжджай через східний КПП у Кібер-Пустки та ліквідуй охорону ангару (0/2).';
+      state.quest.progress = 0;
+      state.credits += 200;
+      showComms('ВЕКС // ФІКСЕР', 'Чудова робота в трущобах! Переказав €$ 200. Наступна ціль — покинутий ангар у Кібер-Пустках. Візьми багі біля виїзду!');
+    } else {
+      state.quest.desc = `Нейтралізуй ворогів в Індустріальних Трущобах (${state.quest.progress}/3).`;
+    }
+  } else if (state.quest.stage === 2 && en.zone === 'badlands') {
+    state.quest.progress++;
+    if (state.quest.progress >= 2) {
+      state.quest.stage = 3;
+      state.quest.title = 'КОНТРАКТ ВИКОНАНО // ВІЛЬНИЙ РЕЖИМ';
+      state.quest.desc = 'Ти легенда Neo-Origin 2099! Досліджуй мегаполіс та Пустки.';
+      state.credits += 450;
+      showComms('ВЕКС // ФІКСЕР', 'Неймовірно! Аванпост у Пустках зачищено. Нагорода €$ 450 вже на твоєму рахунку!');
+    } else {
+      state.quest.desc = `Ліквідуй охорону ангару в Кібер-Пустках (${state.quest.progress}/2).`;
+    }
+  }
+}
+
+function activateScanner() {
+  if (state.scannerCooldown > 0) return;
+  state.scannerActive = true;
+  state.scannerTimer = 6.0;
+  state.scannerCooldown = 8.0;
+  audio.playScanner();
+  document.getElementById('scanner-overlay').style.opacity = '1';
+  showToast('Кібер-Сканер активовано: цілі підсвічено', 'amber');
+}
+
+function toggleSandevistan() {
+  if (state.sandevistanActive) {
+    state.sandevistanActive = false;
+    audio.playSandevistan(false);
+    document.getElementById('sandevistan-overlay').style.opacity = '0';
+    return;
+  }
+  if (state.ram < 20) {
+    showToast('Недостатньо RAM для Сандевістану!', 'rose');
+    return;
+  }
+  state.sandevistanActive = true;
+  audio.playSandevistan(true);
+  document.getElementById('sandevistan-overlay').style.opacity = '1';
+  showToast('САНДЕВІСТАН: Уповільнення часу!', 'cyan');
+}
+
+// Context-Sensitive Action [E]
+function handleContextInteraction() {
+  if (!state.started || state.paused || state.inventoryOpen) return;
+
+  // 1. If currently driving -> Exit Vehicle
+  if (state.drivingVehicle) {
+    const v = state.drivingVehicle;
+    const rightVec = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.mesh.rotation.y);
+    player.pos.copy(v.mesh.position).addScaledVector(rightVec, 2.6);
+    player.pos.y = player.height;
+    state.drivingVehicle = null;
+    weaponHolder.visible = true;
+    document.getElementById('vehicle-hud').classList.add('hidden');
+    document.getElementById('combat-hud').classList.remove('hidden');
+    audio.updateEngine(0, false);
+    showToast(`Ви вийшли з ${v.name}`, 'cyan');
+    return;
+  }
+
+  // 2. Check Loot Bodies nearby
+  for (let i = lootBodies.length - 1; i >= 0; i--) {
+    const lb = lootBodies[i];
+    if (player.pos.distanceTo(lb.mesh.position) < 3.5) {
+      state.credits += lb.credits;
+      lb.items.forEach(it => addItemToInventory(it));
+      audio.playPickup();
+      showToast(`Обшукано: +€$ ${lb.credits} та ${lb.items.length} предм.`, 'amber');
+      scene.remove(lb.mesh);
+      lootBodies.splice(i, 1);
+      return;
+    }
+  }
+
+  // 3. Check Nearby Vehicles to Enter
+  for (const v of vehicles) {
+    if (player.pos.distanceTo(v.mesh.position) < 4.5) {
+      state.drivingVehicle = v;
+      weaponHolder.visible = false;
+      document.getElementById('vehicle-hud').classList.remove('hidden');
+      document.getElementById('combat-hud').classList.add('hidden');
+      showToast(`Ви за кермом ${v.name} (WASD — їзда, Shift — нітро)`, 'cyan');
+      return;
+    }
+  }
+
+  // 4. Check AI Fixer "Vex"
+  if (player.pos.distanceTo(fixerRig.group.position) < 4.0) {
+    audio.playPickup();
+    if (state.quest.stage === 0) {
+      state.quest.stage = 1;
+      state.quest.title = 'Зачистка Індустріальних Трущоб';
+      state.quest.desc = 'Нейтралізуй ворогів в Індустріальних Трущобах (0/3).';
+      showComms('ВЕКС // ФІКСЕР', 'Вітаю у Neo-Origin, найманцю. Банда кібер-рейдерів та дронів захопила сектор у Трущобах на південному сході. Зачисти їх — заплачу щедро!');
+    } else if (state.quest.stage === 1) {
+      showComms('ВЕКС // ФІКСЕР', `Трущоби ще не чисті (${state.quest.progress}/3). Використовуй [Q] Сканер та [F] Сандевістан у бою.`);
+    } else if (state.quest.stage === 2) {
+      showComms('ВЕКС // ФІКСЕР', `Аванпост біля покинутого ангару в Кібер-Пустках чекає (${state.quest.progress}/2). Їдь на схід по головній трасі!`);
+    } else {
+      showComms('ВЕКС // ФІКСЕР', 'Ти вже виконав усі гарячі контракти! Місто й Пустки повністю відкриті для тебе.');
+    }
+    return;
+  }
+
+  // 5. Check Quickhack on Enemy within crosshair/range
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+  for (const en of enemies) {
+    const toEn = en.mesh.position.clone().sub(player.pos);
+    if (toEn.length() < 22 && forward.dot(toEn.normalize()) > 0.86) {
+      if (state.ram >= 15) {
+        state.ram -= 15;
+        const hackDmg = Math.round(45 * CLASSES[state.selectedClass].hackMult);
+        en.stunTimer = 3.0;
+        audio.playScanner();
+        showToast(`КІБЕР-ЗЛАМ: Перевантаження оптики (-${hackDmg} HP, оглушення)`, 'cyan');
+        damageEnemy(en, hackDmg);
+      } else {
+        showToast('Недостатньо RAM для кібер-злому (потрібно 15 RAM)', 'rose');
+      }
+      return;
+    }
+  }
+
+  // 6. Check Peaceful Citizens for Dialogue
+  for (const c of citizens) {
+    if (player.pos.distanceTo(c.rig.group.position) < 3.4) {
+      showComms('ЖИТЕЛЬ NEO-ORIGIN', c.dialogue);
+      return;
+    }
+  }
+}
+
+// ============================================================================
+// 11. INVENTORY UI LOGIC
+// ============================================================================
+function renderInventory() {
+  const cls = CLASSES[state.selectedClass];
+  document.getElementById('inv-credits').textContent = `€$ ${state.credits}`;
+  document.getElementById('inv-class').textContent = cls.name;
+  document.getElementById('inv-hp').textContent = `${Math.ceil(state.hp)} / ${state.maxHp}`;
+  document.getElementById('inv-ram').textContent = `${Math.ceil(state.ram)} / ${state.maxRam}`;
+  document.getElementById('inv-dmg-bonus').textContent = `+${Math.round((cls.dmgMult - 1) * 100)}%`;
+  document.getElementById('inv-hack-bonus').textContent = `${cls.hackMult.toFixed(1)}x`;
+
+  const grid = document.getElementById('inv-items-grid');
+  grid.innerHTML = '';
+  let totalItems = 0;
+
+  state.inventory.forEach((item, index) => {
+    totalItems += item.count;
+    const card = document.createElement('div');
+    card.className = 'bg-slate-950/90 border border-cyan-500/35 p-3 rounded flex flex-col justify-between';
+    card.innerHTML = `
+      <div>
+        <div class="flex justify-between items-start">
+          <span class="font-cyber text-xs font-bold text-white">${item.name}</span>
+          <span class="text-xs font-bold px-1.5 py-0.5 bg-cyan-500/20 text-cyan-300 rounded">x${item.count}</span>
+        </div>
+        <p class="text-xs text-slate-400 mt-1">${item.desc}</p>
+      </div>
+      <div class="flex gap-2 mt-3">
+        ${item.type === 'consumable'
+          ? `<button data-act="use" data-idx="${index}" class="cyber-btn flex-1 py-1 text-xs font-bold text-emerald-300">ВИКОРИСТАТИ</button>`
+          : ''}
+        <button data-act="sell" data-idx="${index}" class="cyber-btn flex-1 py-1 text-xs font-bold text-amber-300">ПРОДАТИ (+€$${item.value})</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  document.getElementById('inv-count').textContent = `${totalItems} предметів`;
+
+  grid.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.getAttribute('data-idx'), 10);
+      const act = btn.getAttribute('data-act');
+      const item = state.inventory[idx];
+      if (!item) return;
+
+      if (act === 'use') {
+        if (item.id === 'medkit') {
+          state.hp = Math.min(state.maxHp, state.hp + 45);
+          showToast('Використано Біо-Стим: +45 HP', 'cyan');
+        } else if (item.id === 'ramcell') {
+          state.ram = Math.min(state.maxRam, state.ram + 50);
+          showToast('Використано Батарею RAM: +50 RAM', 'cyan');
+        }
+        audio.playPickup();
+      } else if (act === 'sell') {
+        state.credits += item.value;
+        audio.playPickup();
+        showToast(`Продано: ${item.name} (+€$ ${item.value})`, 'amber');
+      }
+
+      item.count--;
+      if (item.count <= 0) state.inventory.splice(idx, 1);
+      renderInventory();
+    });
+  });
+}
+
+function toggleInventory() {
+  if (!state.started) return;
+  state.inventoryOpen = !state.inventoryOpen;
+  const modal = document.getElementById('inventory-modal');
+
+  if (state.inventoryOpen) {
+    if (document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    }
+    renderInventory();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  } else {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    canvas.requestPointerLock();
+  }
+}
+
+document.getElementById('close-inv-btn').addEventListener('click', toggleInventory);
+
+document.getElementById('craft-medkit-btn').addEventListener('click', () => {
+  if (state.credits >= 60) {
+    state.credits -= 60;
+    addItemToInventory({ id: 'medkit', name: 'Біо-Стим Аптечка', type: 'consumable', desc: 'Відновлює +45 HP', value: 40, count: 1 });
+    audio.playPickup();
+    renderInventory();
+  } else {
+    showToast('Недостатньо євродоларів!', 'rose');
+  }
+});
+
+document.getElementById('craft-ram-btn').addEventListener('click', () => {
+  if (state.credits >= 50) {
+    state.credits -= 50;
+    addItemToInventory({ id: 'ramcell', name: 'Батарея RAM-X', type: 'consumable', desc: 'Відновлює +50 RAM', value: 35, count: 1 });
+    audio.playPickup();
+    renderInventory();
+  } else {
+    showToast('Недостатньо євродоларів!', 'rose');
+  }
+});
+
+// ============================================================================
+// 12. POINTERLOCK, START MENU & KEYBOARD EVENTS
+// ============================================================================
+document.querySelectorAll('.class-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.class-card').forEach(c => c.classList.remove('cyber-btn-active'));
+    card.classList.add('cyber-btn-active');
+    state.selectedClass = card.getAttribute('data-class');
+  });
+});
+
+document.getElementById('start-game-btn').addEventListener('click', () => {
+  audio.init();
+  if (!state.started) {
+    const cls = CLASSES[state.selectedClass];
+    state.maxHp = cls.maxHp;
+    state.hp = cls.maxHp;
+    state.maxRam = cls.maxRam;
+    state.ram = cls.maxRam;
+    document.getElementById('hud-class-badge').textContent = cls.name;
+    state.started = true;
+    showComms('СИСТЕМА NEO-OS', 'Нейролінкове з’єднання встановлено. Підійдіть до Фіксера Векса ([E]) або сідайте в авто.');
+  }
+  state.paused = false;
+  document.getElementById('start-modal').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  canvas.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (locked) {
+    state.paused = false;
+    document.getElementById('start-modal').classList.add('hidden');
+  } else if (state.started && !state.inventoryOpen) {
+    state.paused = true;
+    document.getElementById('start-game-btn').textContent = 'ПРОДОВЖИТИ ГРУ';
+    document.getElementById('start-modal').classList.remove('hidden');
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== canvas || state.paused || state.inventoryOpen) return;
+  const sensitivity = 0.0022;
+  player.yaw -= e.movementX * sensitivity;
+  player.pitch -= e.movementY * sensitivity;
+  player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0) {
+    if (document.pointerLockElement === canvas) {
+      performPlayerAttack();
+    }
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    toggleInventory();
+    return;
+  }
+  if (e.code === 'KeyI') {
+    toggleInventory();
+    return;
+  }
+
+  keys[e.code] = true;
+
+  if (!state.started || state.paused || state.inventoryOpen) return;
+
+  if (e.code === 'Digit1') switchWeapon(1);
+  if (e.code === 'Digit2') switchWeapon(2);
+  if (e.code === 'Digit3') switchWeapon(3);
+  if (e.code === 'KeyQ') activateScanner();
+  if (e.code === 'KeyF') toggleSandevistan();
+  if (e.code === 'KeyE') handleContextInteraction();
+  if (e.code === 'KeyC' && state.drivingVehicle) {
+    state.vehicleCamMode = (state.vehicleCamMode + 1) % 2;
+    showToast(state.vehicleCamMode === 0 ? 'Камера: Від 3-ї особи' : 'Камера: З салону', 'cyan');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ============================================================================
+// 13. COLLISION & WORLD SIMULATION LOOP
+// ============================================================================
+function resolveWorldCollision(pos, radius = 0.8) {
+  // World outer bounds
+  pos.x = Math.max(-205, Math.min(720, pos.x));
+  pos.z = Math.max(-205, Math.min(205, pos.z));
+
+  for (const box of colliders) {
+    if (pos.x + radius > box.minX && pos.x - radius < box.maxX &&
+        pos.z + radius > box.minZ && pos.z - radius < box.maxZ) {
+      const overlapLeft = (pos.x + radius) - box.minX;
+      const overlapRight = box.maxX - (pos.x - radius);
+      const overlapTop = (pos.z + radius) - box.minZ;
+      const overlapBottom = box.maxZ - (pos.z - radius);
+      const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+
+      if (minOverlap === overlapLeft) pos.x = box.minX - radius;
+      else if (minOverlap === overlapRight) pos.x = box.maxX + radius;
+      else if (minOverlap === overlapTop) pos.z = box.minZ - radius;
+      else if (minOverlap === overlapBottom) pos.z = box.maxZ + radius;
+    }
+  }
+}
+
+function updatePlayerAndVehicle(dt) {
+  const cls = CLASSES[state.selectedClass];
+
+  // RAM regeneration
+  state.ram = Math.min(state.maxRam, state.ram + dt * 5.5);
+
+  // Sandevistan drain
+  if (state.sandevistanActive) {
+    state.ram -= dt * 14;
+    if (state.ram <= 0) {
+      state.ram = 0;
+      toggleSandevistan();
+    }
+  }
+
+  // Cooldowns
+  if (state.weaponCooldown > 0) state.weaponCooldown -= dt;
+  if (state.scannerCooldown > 0) state.scannerCooldown -= dt;
+  if (state.scannerTimer > 0) {
+    state.scannerTimer -= dt;
+    if (state.scannerTimer <= 0) {
+      state.scannerActive = false;
+      document.getElementById('scanner-overlay').style.opacity = '0';
+    }
+  }
+
+  // Toggle Scanner rings visibility
+  enemies.forEach(en => { if (en.scanRing) en.scanRing.visible = state.scannerActive; });
+  vehicles.forEach(v => { v.scanRing.visible = state.scannerActive; });
+  citizens.forEach(c => { c.rig.scanRing.visible = state.scannerActive; });
+
+  if (state.drivingVehicle) {
+    // VEHICLE DRIVING PHYSICS
+    const v = state.drivingVehicle;
+    const throttle = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    const steerInput = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+    const isNitro = keys['ShiftLeft'] && throttle > 0 && v.nitro > 2;
+    const handbrake = keys['Space'];
+
+    const maxSpeed = (v.isBuggy ? 34 : 38) * (isNitro ? 1.42 * cls.nitroMult : 1.0);
+    const accel = (v.isBuggy ? 24 : 26) * (isNitro ? 1.5 : 1.0);
+
+    if (isNitro) {
+      v.nitro = Math.max(0, v.nitro - dt * 28);
+    } else {
+      v.nitro = Math.min(100, v.nitro + dt * 14);
+    }
+
+    if (handbrake) {
+      v.speed *= Math.pow(0.08, dt);
+    } else if (throttle !== 0) {
+      v.speed += throttle * accel * dt;
+    } else {
+      v.speed *= Math.pow(0.35, dt);
+    }
+
+    v.speed = Math.max(-14, Math.min(maxSpeed, v.speed));
+
+    if (Math.abs(v.speed) > 0.4) {
+      const turnDir = v.speed >= 0 ? 1 : -1;
+      v.mesh.rotation.y += steerInput * 2.15 * dt * turnDir;
+    }
+
+    const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.mesh.rotation.y);
+    v.mesh.position.addScaledVector(forward, v.speed * dt);
+    resolveWorldCollision(v.mesh.position, 2.2);
+
+    player.pos.copy(v.mesh.position);
+    player.pos.y = 1.6;
+
+    // Camera follow vehicle
+    if (state.vehicleCamMode === 0) {
+      const camOffset = new THREE.Vector3(0, 3.4, -7.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.mesh.rotation.y);
+      camera.position.lerp(v.mesh.position.clone().add(camOffset), 1 - Math.exp(-10 * dt));
+      const lookTarget = v.mesh.position.clone().addScaledVector(forward, 8);
+      lookTarget.y = 1.4;
+      camera.lookAt(lookTarget);
+    } else {
+      const hoodPos = v.mesh.position.clone().add(new THREE.Vector3(0, 1.55, 0.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.mesh.rotation.y));
+      camera.position.copy(hoodPos);
+      camera.rotation.set(player.pitch * 0.4, v.mesh.rotation.y + Math.PI + player.yaw * 0.25, 0);
+    }
+
+    // Update Vehicle HUD & Synth Engine Sound
+    const kmh = Math.round(Math.abs(v.speed) * 4.2);
+    document.getElementById('veh-name').textContent = v.name;
+    document.getElementById('veh-speed').textContent = kmh;
+    document.getElementById('veh-nitro-bar').style.width = `${v.nitro}%`;
+    audio.updateEngine(Math.min(1, Math.abs(v.speed) / 40), true);
+  } else {
+    // ON-FOOT FIRST-PERSON MOVEMENT
+    audio.updateEngine(0, false);
+
+    const moveForward = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+    const moveRight = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+    const isSprinting = keys['ShiftLeft'] && moveForward > 0;
+
+    const speed = (isSprinting ? 14.5 : 9.2) * cls.speedMult;
+
+    const forwardVec = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const rightVec = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+    const moveDir = new THREE.Vector3()
+      .addScaledVector(forwardVec, moveForward)
+      .addScaledVector(rightVec, moveRight);
+
+    if (moveDir.lengthSq() > 0) moveDir.normalize();
+
+    player.pos.x += moveDir.x * speed * dt;
+    player.pos.z += moveDir.z * speed * dt;
+
+    // Jump & Gravity
+    if (keys['Space'] && player.onGround) {
+      player.vel.y = 7.6;
+      player.onGround = false;
+    }
+
+    player.vel.y -= 19.5 * dt;
+    player.pos.y += player.vel.y * dt;
+
+    if (player.pos.y <= player.height) {
+      player.pos.y = player.height;
+      player.vel.y = 0;
+      player.onGround = true;
+    }
+
+    resolveWorldCollision(player.pos, 0.75);
+
+    // Subtle headbob + weapon recoil animation
+    const bob = (moveDir.lengthSq() > 0 && player.onGround) ? Math.sin(performance.now() * 0.011) * 0.04 : 0;
+    camera.position.set(player.pos.x, player.pos.y + bob, player.pos.z);
+    camera.rotation.set(player.pitch, player.yaw, 0);
+
+    if (state.swingAnim > 0) {
+      state.swingAnim = Math.max(0, state.swingAnim - dt * 5);
+      if (state.weapon === 3) {
+        viewModels.katana.rotation.x = 0.28 + Math.sin(state.swingAnim * Math.PI) * 1.1;
+      } else {
+        weaponHolder.position.z = state.swingAnim * 0.08;
+      }
+    } else {
+      weaponHolder.position.z = 0;
+    }
+  }
+}
+
+function updateNPCsAndAI(dt) {
+  // Time dilation factor for enemies/projectiles when Sandevistan is active
+  const worldDt = state.sandevistanActive ? dt * 0.28 : dt;
+
+  // 1. Update Peaceful Citizens
+  citizens.forEach(c => {
+    const pos = c.rig.group.position;
+    if (c.panicTimer > 0) {
+      c.panicTimer -= worldDt;
+      pos.x += Math.sin(c.dir) * 4.6 * worldDt;
+      pos.z += Math.cos(c.dir) * 4.6 * worldDt;
+      c.rig.group.rotation.y = c.dir;
+    } else {
+      pos.x += Math.sin(c.dir) * c.speed * worldDt;
+      pos.z += Math.cos(c.dir) * c.speed * worldDt;
+      c.rig.group.rotation.y = c.dir;
+      if (Math.random() < 0.01) c.dir += (Math.random() - 0.5) * 1.4;
+    }
+    resolveWorldCollision(pos, 0.6);
+
+    // Leg walk cycle
+    c.walkPhase += worldDt * 7;
+    c.rig.leftLeg.rotation.x = Math.sin(c.walkPhase) * 0.45;
+    c.rig.rightLeg.rotation.x = -Math.sin(c.walkPhase) * 0.45;
+  });
+
+  // 2. Update Balanced Enemy AI (Gradual Awareness + Fair Fire Cadence)
+  let hoveredEnemy = null;
+  const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+  enemies.forEach(en => {
+    const pos = en.mesh.position;
+    const toPlayer = player.pos.clone().sub(pos);
+    const dist = toPlayer.length();
+
+    // Check if player is aiming near this enemy for HUD Target Bar
+    if (dist < 42 && camForward.dot(toPlayer.clone().normalize()) > 0.94) {
+      hoveredEnemy = en;
+    }
+
+    if (en.stunTimer > 0) {
+      en.stunTimer -= worldDt;
+      return;
+    }
+
+    // Realistic vision cone & detection distance (not hyper-aggressive!)
+    const detectRange = 28;
+    if (dist < detectRange) {
+      const rate = dist < 12 ? 95 : 42; // Gradual awareness buildup
+      const prevAwareness = en.awareness;
+      en.awareness = Math.min(100, en.awareness + rate * worldDt);
+      if (prevAwareness < 100 && en.awareness >= 100) {
+        en.alerted = true;
+        audio.playAlertBeep();
+        showToast(`Увага: ${en.name} виявив вас!`, 'rose');
+      }
+    } else {
+      en.awareness = Math.max(0, en.awareness - 20 * worldDt);
+      if (en.awareness === 0) en.alerted = false;
+    }
+
+    if (en.alerted) {
+      // Face player & maintain comfortable combat range (10-18m)
+      const angleToPlayer = Math.atan2(toPlayer.x, toPlayer.z);
+      en.mesh.rotation.y = angleToPlayer;
+
+      if (dist > 14) {
+        pos.x += Math.sin(angleToPlayer) * 3.2 * worldDt;
+        pos.z += Math.cos(angleToPlayer) * 3.2 * worldDt;
+        resolveWorldCollision(pos, 0.7);
+      }
+
+      // Moderate, fair firing cadence with clear pauses
+      en.fireCooldown -= worldDt;
+      if (en.fireCooldown <= 0 && dist < 34) {
+        en.fireCooldown = 1.65 + Math.random() * 0.65;
+        audio.playShot('enemy');
+        const shootOrigin = pos.clone();
+        shootOrigin.y = en.type === 'drone' ? pos.y : 1.45;
+        const aimDir = player.pos.clone().sub(shootOrigin).normalize();
+        // Slight realistic spread so player can dodge
+        aimDir.x += (Math.random() - 0.5) * 0.08;
+        aimDir.y += (Math.random() - 0.5) * 0.05;
+        aimDir.z += (Math.random() - 0.5) * 0.08;
+        aimDir.normalize();
+        spawnProjectile(shootOrigin, aimDir, false, 11, 0xff2244);
+      }
+    } else {
+      // Calm Patrol Behavior around home post
+      en.patrolAngle += worldDt * 0.65;
+      const targetX = en.homeX + Math.cos(en.patrolAngle) * 5;
+      const targetZ = en.homeZ + Math.sin(en.patrolAngle) * 5;
+      const dx = targetX - pos.x;
+      const dz = targetZ - pos.z;
+      pos.x += dx * 1.4 * worldDt;
+      pos.z += dz * 1.4 * worldDt;
+      en.mesh.rotation.y = Math.atan2(dx, dz);
+    }
+
+    if (en.type === 'drone') {
+      pos.y = 2.3 + Math.sin(performance.now() * 0.004 + en.id * 10) * 0.22;
+    }
+  });
+
+  // Update Target Info HUD
+  const targetBox = document.getElementById('target-info');
+  if (hoveredEnemy) {
+    targetBox.classList.remove('hidden');
+    document.getElementById('target-name').textContent = hoveredEnemy.name;
+    document.getElementById('target-hp-bar').style.width = `${Math.max(0, (hoveredEnemy.hp / hoveredEnemy.maxHp) * 100)}%`;
+    document.getElementById('target-status').textContent = hoveredEnemy.alerted
+      ? 'БОЙОВА ТРИВОГА [!]'
+      : hoveredEnemy.awareness > 15
+      ? `ПІДОЗРА (${Math.round(hoveredEnemy.awareness)}%)`
+      : 'ПАТРУЛЮВАННЯ';
+  } else {
+    targetBox.classList.add('hidden');
+  }
+
+  // 3. Update Projectiles
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    const stepDt = p.isPlayer ? dt : worldDt;
+    p.mesh.position.addScaledVector(p.vel, stepDt);
+    p.life -= stepDt;
+
+    let hit = false;
+    if (p.isPlayer) {
+      for (const en of enemies) {
+        const center = en.mesh.position.clone();
+        if (en.type === 'guard') center.y += 1.1;
+        if (p.mesh.position.distanceTo(center) < 1.15) {
+          damageEnemy(en, p.damage);
+          hit = true;
+          break;
+        }
+      }
+    } else {
+      if (p.mesh.position.distanceTo(player.pos) < 1.05) {
+        const dmgTaken = state.drivingVehicle ? Math.round(p.damage * 0.4) : p.damage;
+        state.hp = Math.max(0, state.hp - dmgTaken);
+        const dmgOverlay = document.getElementById('damage-overlay');
+        dmgOverlay.style.opacity = '1';
+        setTimeout(() => { dmgOverlay.style.opacity = '0'; }, 180);
+
+        if (state.hp <= 0) {
+          // Emergency Trauma Team Respawn at Neon Market
+          state.hp = state.maxHp;
+          state.ram = state.maxRam;
+          state.credits = Math.max(0, state.credits - 50);
+          state.drivingVehicle = null;
+          player.pos.set(-28, player.height, 0);
+          showComms('TRAUMA TEAM // РЕАНІМАЦІЯ', 'Критичне пошкодження! Вас евакуйовано на Неоновий Ринок (-€$ 50 за страховку).');
+        }
+        hit = true;
+      }
+    }
+
+    if (hit || p.life <= 0) {
+      scene.remove(p.mesh);
+      projectiles.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================================
+// 14. HUD, CONTEXT PROMPT & LIVE MINI-RADAR
+// ============================================================================
+const radarCanvas = document.getElementById('radar-canvas');
+const radarCtx = radarCanvas.getContext('2d');
+
+function updateHUDandRadar() {
+  document.getElementById('hud-credits').textContent = `€$ ${state.credits}`;
+  document.getElementById('hud-hp-text').textContent = `${Math.ceil(state.hp)} / ${state.maxHp}`;
+  document.getElementById('hud-hp-bar').style.width = `${(state.hp / state.maxHp) * 100}%`;
+  document.getElementById('hud-ram-text').textContent = `${Math.ceil(state.ram)} / ${state.maxRam}`;
+  document.getElementById('hud-ram-bar').style.width = `${(state.ram / state.maxRam) * 100}%`;
+
+  // Current District Detection
+  let zoneName = 'НЕОНОВИЙ РИНОК';
+  if (player.pos.x > 218) zoneName = 'КІБЕР-ПУСТКИ (BADLANDS)';
+  else if (player.pos.x > 18 && player.pos.z < -12) zoneName = 'КОРПОРАТИВНИЙ ЦЕНТР';
+  else if (player.pos.x > 18 && player.pos.z > 12) zoneName = 'ІНДУСТРІАЛЬНІ ТРУЩОБИ';
+  document.getElementById('hud-zone').textContent = zoneName;
+  document.getElementById('hud-coords').textContent = `${Math.round(player.pos.x)}, ${Math.round(player.pos.z)}`;
+
+  // Quest Tracker
+  document.getElementById('hud-quest-title').textContent = state.quest.title;
+  document.getElementById('hud-quest-desc').textContent = state.quest.desc;
+
+  // Implant Statuses
+  const qStat = document.getElementById('implant-q-status');
+  qStat.textContent = state.scannerCooldown > 0 ? `${Math.ceil(state.scannerCooldown)}с` : 'ГОТОВО';
+  qStat.className = state.scannerCooldown > 0 ? 'text-[10px] text-amber-400 font-bold' : 'text-[10px] text-emerald-400 font-bold';
+
+  const fStat = document.getElementById('implant-f-status');
+  fStat.textContent = state.sandevistanActive ? 'АКТИВНИЙ' : 'ГОТОВО';
+  fStat.className = state.sandevistanActive ? 'text-[10px] text-cyan-300 font-bold animate-pulse' : 'text-[10px] text-emerald-400 font-bold';
+
+  // Context Interaction Prompt [E]
+  const promptEl = document.getElementById('interact-prompt');
+  const promptText = document.getElementById('interact-text');
+  let promptLabel = null;
+
+  if (!state.drivingVehicle) {
+    for (const lb of lootBodies) {
+      if (player.pos.distanceTo(lb.mesh.position) < 3.5) {
+        promptLabel = `Обшукати тіло (${lb.label})`;
+        break;
+      }
+    }
+    if (!promptLabel) {
+      for (const v of vehicles) {
+        if (player.pos.distanceTo(v.mesh.position) < 4.5) {
+          promptLabel = `Сісти в авто (${v.name})`;
+          break;
+        }
+      }
+    }
+    if (!promptLabel && player.pos.distanceTo(fixerRig.group.position) < 4.0) {
+      promptLabel = 'Поговорити з Фіксером Вексом';
+    }
+    if (!promptLabel) {
+      for (const c of citizens) {
+        if (player.pos.distanceTo(c.rig.group.position) < 3.4) {
+          promptLabel = 'Поговорити з жителем';
+          break;
+        }
+      }
+    }
+  }
+
+  if (promptLabel) {
+    promptText.textContent = promptLabel;
+    promptEl.classList.remove('hidden');
+    promptEl.classList.add('flex');
+  } else {
+    promptEl.classList.add('hidden');
+    promptEl.classList.remove('flex');
+  }
+
+  // DRAW MINI-RADAR
+  const w = radarCanvas.width;
+  const h = radarCanvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  const scale = 0.85; // 1 meter = 0.85 px on radar
+
+  radarCtx.clearRect(0, 0, w, h);
+
+  // Radar Grid Circles
+  radarCtx.strokeStyle = 'rgba(0, 243, 255, 0.16)';
+  radarCtx.lineWidth = 1;
+  radarCtx.beginPath();
+  radarCtx.arc(cx, cy, 34, 0, Math.PI * 2);
+  radarCtx.arc(cx, cy, 68, 0, Math.PI * 2);
+  radarCtx.stroke();
+
+  const heading = state.drivingVehicle
+    ? state.drivingVehicle.mesh.rotation.y + Math.PI
+    : player.yaw;
+
+  function toRadarXY(worldX, worldZ) {
+    const dx = worldX - player.pos.x;
+    const dz = worldZ - player.pos.z;
+    const cos = Math.cos(-heading);
+    const sin = Math.sin(-heading);
+    const rx = (dx * cos - dz * sin) * scale;
+    const ry = (dx * sin + dz * cos) * scale;
+    return { x: cx + rx, y: cy + ry };
+  }
+
+  // Main Highway Line on Radar
+  const rStart = toRadarXY(-180, 0);
+  const rEnd = toRadarXY(620, 0);
+  radarCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  radarCtx.lineWidth = 8;
+  radarCtx.beginPath();
+  radarCtx.moveTo(rStart.x, rStart.y);
+  radarCtx.lineTo(rEnd.x, rEnd.y);
+  radarCtx.stroke();
+
+  // Fixer Marker (Magenta Star/Dot)
+  const fPt = toRadarXY(fixerRig.group.position.x, fixerRig.group.position.z);
+  radarCtx.fillStyle = '#ff00aa';
+  radarCtx.beginPath();
+  radarCtx.arc(fPt.x, fPt.y, 4.5, 0, Math.PI * 2);
+  radarCtx.fill();
+
+  // Vehicles (Cyan Squares)
+  vehicles.forEach(v => {
+    const pt = toRadarXY(v.mesh.position.x, v.mesh.position.z);
+    radarCtx.fillStyle = '#00f3ff';
+    radarCtx.fillRect(pt.x - 3, pt.y - 3, 6, 6);
+  });
+
+  // Loot Bodies (Amber Diamonds)
+  lootBodies.forEach(lb => {
+    const pt = toRadarXY(lb.mesh.position.x, lb.mesh.position.z);
+    radarCtx.fillStyle = '#fbbf24';
+    radarCtx.beginPath();
+    radarCtx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+    radarCtx.fill();
+  });
+
+  // Peaceful Citizens (Emerald Dots)
+  citizens.forEach(c => {
+    const pt = toRadarXY(c.rig.group.position.x, c.rig.group.position.z);
+    radarCtx.fillStyle = '#10b981';
+    radarCtx.fillRect(pt.x - 1.5, pt.y - 1.5, 3, 3);
+  });
+
+  // Enemies (Red Dots)
+  enemies.forEach(en => {
+    const pt = toRadarXY(en.mesh.position.x, en.mesh.position.z);
+    radarCtx.fillStyle = '#f43f5e';
+    radarCtx.beginPath();
+    radarCtx.arc(pt.x, pt.y, 3.8, 0, Math.PI * 2);
+    radarCtx.fill();
+  });
+
+  // Player Center Triangle
+  radarCtx.fillStyle = '#ffffff';
+  radarCtx.beginPath();
+  radarCtx.moveTo(cx, cy - 6);
+  radarCtx.lineTo(cx - 4.5, cy + 5);
+  radarCtx.lineTo(cx + 4.5, cy + 5);
+  radarCtx.closePath();
+  radarCtx.fill();
+}
+
+// ============================================================================
+// 15. MAIN ANIMATION LOOP (STARTED ON WINDOW LOAD)
+// ============================================================================
+let lastTime = performance.now();
+
+function animateLoop() {
+  requestAnimationFrame(animateLoop);
+
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // Rotate OriginCorp floating hologram & animate Cyber-Rain
+  holoCube.rotation.y += dt * 0.7;
+  holoCube.rotation.x += dt * 0.35;
+
+  const positions = rainGeo.attributes.position.array;
+  const rainSpeed = state.sandevistanActive ? 9 : 34;
+  for (let i = 0; i < rainCount; i++) {
+    positions[i * 3 + 1] -= rainSpeed * dt;
+    if (positions[i * 3 + 1] < 0) {
+      positions[i * 3 + 1] = 65;
+    }
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+  // Shift rain color to dusty amber in Badlands
+  rainMat.color.setHex(player.pos.x > 218 ? 0xd97706 : 0x38bdf8);
+
+  if (state.started && !state.paused && !state.inventoryOpen) {
+    updatePlayerAndVehicle(dt);
+    updateNPCsAndAI(dt);
+    updateHUDandRadar();
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.onload = function () {
+  animateLoop();
+};
+</script>
+</body>
+</html>
