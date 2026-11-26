@@ -1,0 +1,2239 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>НЕОНОВИЙ ПРОТОКОЛ // 2099</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05050a;
+            font-family: 'Share Tech Mono', monospace;
+            color: #00f3ff;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* Кібер-зір (Netrunner Overlay) */
+        #cyber-vision-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 2;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+            background: radial-gradient(circle at center, rgba(0, 243, 255, 0.05) 0%, rgba(12, 45, 65, 0.45) 100%);
+            box-shadow: inset 0 0 80px rgba(0, 243, 255, 0.5);
+        }
+
+        #cyber-vision-overlay.active {
+            opacity: 1;
+        }
+
+        .scanlines {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.25) 50%
+            );
+            background-size: 100% 4px;
+            opacity: 0.35;
+        }
+
+        /* Віньєтка пошкоджень */
+        #damage-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 4;
+            box-shadow: inset 0 0 90px rgba(255, 0, 60, 0);
+            transition: box-shadow 0.15s ease-out;
+        }
+
+        /* HUD Інтерфейс */
+        #hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+
+        /* Верхня панель */
+        .hud-top {
+            position: absolute;
+            top: 20px;
+            left: 25px;
+            right: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .radar-container {
+            position: relative;
+            width: 150px;
+            height: 150px;
+            border: 2px solid #00f3ff;
+            border-radius: 50%;
+            background: rgba(5, 12, 24, 0.8);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.2);
+            overflow: hidden;
+        }
+
+        #radar-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .radar-label {
+            position: absolute;
+            bottom: -22px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: #00f3ff;
+            text-shadow: 0 0 6px #00f3ff;
+        }
+
+        .stats-panel {
+            background: rgba(8, 10, 20, 0.78);
+            border: 1px solid #ff007f;
+            border-right: 4px solid #ff007f;
+            padding: 12px 18px;
+            text-align: right;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.25);
+            clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px);
+        }
+
+        .stats-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 12px;
+            color: #ff007f;
+            letter-spacing: 2px;
+            margin-bottom: 4px;
+        }
+
+        .stats-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 26px;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 0 10px #ff007f;
+        }
+
+        .cyber-status-badge {
+            margin-top: 8px;
+            font-size: 12px;
+            padding: 3px 8px;
+            background: rgba(0, 243, 255, 0.15);
+            border: 1px solid #00f3ff;
+            color: #00f3ff;
+            display: inline-block;
+        }
+
+        .cyber-status-badge.active {
+            background: #00f3ff;
+            color: #05050a;
+            font-weight: bold;
+            box-shadow: 0 0 12px #00f3ff;
+        }
+
+        /* Приціл */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 36px;
+            height: 36px;
+            transition: transform 0.1s ease;
+        }
+
+        .ch-line {
+            position: absolute;
+            background: #00f3ff;
+            box-shadow: 0 0 6px #00f3ff;
+        }
+        .ch-top { width: 2px; height: 8px; top: 0; left: 17px; }
+        .ch-bottom { width: 2px; height: 8px; bottom: 0; left: 17px; }
+        .ch-left { width: 8px; height: 2px; left: 0; top: 17px; }
+        .ch-right { width: 8px; height: 2px; right: 0; top: 17px; }
+        .ch-dot {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: #ff007f;
+            border-radius: 50%;
+            top: 16px;
+            left: 16px;
+            box-shadow: 0 0 6px #ff007f;
+        }
+
+        #crosshair.scanner-mode {
+            width: 56px;
+            height: 56px;
+            border: 1px dashed #00f3ff;
+            border-radius: 50%;
+        }
+
+        #hit-marker {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(45deg);
+            width: 24px;
+            height: 24px;
+            opacity: 0;
+            transition: opacity 0.12s ease;
+        }
+        #hit-marker::before, #hit-marker::after {
+            content: '';
+            position: absolute;
+            background: #ff0055;
+            box-shadow: 0 0 8px #ff0055;
+        }
+        #hit-marker::before { width: 24px; height: 2px; top: 11px; left: 0; }
+        #hit-marker::after { width: 2px; height: 24px; left: 11px; top: 0; }
+
+        /* Вікно хакінгу (Netrunner Target Prompt) */
+        #hack-prompt {
+            position: absolute;
+            top: 56%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(4, 15, 28, 0.92);
+            border: 1px solid #00f3ff;
+            border-left: 4px solid #ffbe0b;
+            padding: 10px 18px;
+            min-width: 270px;
+            display: none;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
+        }
+
+        .hack-target-name {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 13px;
+            color: #ffbe0b;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .hack-action-desc {
+            font-size: 13px;
+            color: #e0faff;
+            margin-bottom: 6px;
+        }
+
+        .hack-key {
+            display: inline-block;
+            background: #ffbe0b;
+            color: #05050a;
+            font-weight: bold;
+            padding: 1px 6px;
+            margin-right: 4px;
+        }
+
+        /* Системні сповіщення */
+        #system-log {
+            position: absolute;
+            top: 195px;
+            left: 25px;
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .log-msg {
+            background: rgba(5, 10, 20, 0.75);
+            border-left: 3px solid #00f3ff;
+            padding: 5px 10px;
+            font-size: 12px;
+            color: #b8f8ff;
+            animation: fadeInSlide 0.2s ease-out;
+        }
+
+        .log-msg.warn {
+            border-left-color: #ff007f;
+            color: #ffc2e0;
+        }
+
+        .log-msg.hack {
+            border-left-color: #ffbe0b;
+            color: #fff0b3;
+        }
+
+        @keyframes fadeInSlide {
+            from { opacity: 0; transform: translateX(-12px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Нижня панель (HP, RAM, Підказки) */
+        .hud-bottom {
+            position: absolute;
+            bottom: 22px;
+            left: 25px;
+            right: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .vitals-box {
+            background: rgba(8, 12, 24, 0.82);
+            border: 1px solid rgba(0, 243, 255, 0.4);
+            border-left: 4px solid #00f3ff;
+            padding: 12px 18px;
+            width: 320px;
+            clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+        }
+
+        .bar-row {
+            margin-bottom: 10px;
+        }
+        .bar-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .bar-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 4px;
+            font-weight: bold;
+        }
+
+        .hp-text { color: #ff2a6d; text-shadow: 0 0 6px rgba(255, 42, 109, 0.6); }
+        .ram-text { color: #05d9e8; text-shadow: 0 0 6px rgba(5, 217, 232, 0.6); }
+
+        .bar-track {
+            width: 100%;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            transition: width 0.15s ease;
+        }
+
+        #hp-bar {
+            width: 100%;
+            background: linear-gradient(90deg, #ff0055, #ff5e7e);
+            box-shadow: 0 0 10px #ff0055;
+        }
+
+        #ram-bar {
+            width: 100%;
+            background: linear-gradient(90deg, #0099ff, #00f3ff);
+            box-shadow: 0 0 10px #00f3ff;
+        }
+
+        .controls-hint {
+            background: rgba(8, 12, 24, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 10px 14px;
+            font-size: 12px;
+            color: #9ad8e6;
+            line-height: 1.6;
+            text-align: right;
+        }
+
+        .controls-hint span {
+            color: #ffbe0b;
+            font-weight: bold;
+        }
+
+        /* Екрани меню (Старт / Пауза / Game Over) */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: radial-gradient(circle at center, rgba(16, 12, 36, 0.88) 0%, rgba(4, 4, 10, 0.96) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            backdrop-filter: blur(6px);
+        }
+
+        .cyber-card {
+            max-width: 660px;
+            width: 100%;
+            background: rgba(10, 14, 28, 0.9);
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 40px rgba(0, 243, 255, 0.25), inset 0 0 25px rgba(255, 0, 127, 0.15);
+            padding: 36px 32px;
+            position: relative;
+            clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+        }
+
+        .game-subtitle {
+            font-size: 13px;
+            letter-spacing: 4px;
+            color: #ff007f;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        .game-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(28px, 5vw, 46px);
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 2px 2px 0px #ff007f, -2px -2px 0px #00f3ff;
+            margin-bottom: 18px;
+            letter-spacing: 2px;
+        }
+
+        .game-desc {
+            font-size: 15px;
+            color: #b8e6f0;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+
+        .key-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            text-align: left;
+            background: rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(0, 243, 255, 0.25);
+            padding: 14px 18px;
+            margin-bottom: 28px;
+            font-size: 13px;
+        }
+
+        .key-grid div b {
+            color: #00f3ff;
+        }
+
+        .cyber-btn {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            padding: 16px 38px;
+            background: linear-gradient(90deg, #ff007f, #9d00ff);
+            color: #ffffff;
+            border: 2px solid #00f3ff;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 20px rgba(255, 0, 127, 0.6);
+            transition: all 0.2s ease;
+            clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+        }
+
+        .cyber-btn:hover {
+            transform: scale(1.04);
+            background: linear-gradient(90deg, #00f3ff, #0077ff);
+            color: #05050a;
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.9);
+        }
+
+        #pause-screen, #gameover-screen {
+            display: none;
+        }
+
+        .gameover-title {
+            color: #ff0055;
+            text-shadow: 0 0 20px #ff0055;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+    <div id="cyber-vision-overlay"></div>
+    <div class="scanlines"></div>
+    <div id="damage-vignette"></div>
+
+    <!-- Бойовий HUD -->
+    <div id="hud">
+        <div class="hud-top">
+            <div class="radar-container">
+                <canvas id="radar-canvas" width="150" height="150"></canvas>
+                <div class="radar-label">РАДАР СЕКТОРА</div>
+            </div>
+
+            <div class="stats-panel">
+                <div class="stats-title">ЛІКВІДОВАНО ЮНІТІВ</div>
+                <div class="stats-value" id="kills-counter">00</div>
+                <div class="cyber-status-badge" id="vision-badge">КІБЕР-ЗІР: ВИМК [E]</div>
+            </div>
+        </div>
+
+        <div id="system-log"></div>
+
+        <div id="crosshair">
+            <div class="ch-line ch-top"></div>
+            <div class="ch-line ch-bottom"></div>
+            <div class="ch-line ch-left"></div>
+            <div class="ch-line ch-right"></div>
+            <div class="ch-dot"></div>
+        </div>
+        <div id="hit-marker"></div>
+
+        <div id="hack-prompt">
+            <div class="hack-target-name" id="hack-target-name">ЦІЛЬ: ОХОРОННИЙ ДРОН</div>
+            <div class="hack-action-desc" id="hack-action-desc">Перепрошити ядро (Союзник) — 35 RAM</div>
+            <div><span class="hack-key">F</span> ЗАПУСТИТИ СКРИПТ ЗЛАМУ</div>
+        </div>
+
+        <div class="hud-bottom">
+            <div class="vitals-box">
+                <div class="bar-row">
+                    <div class="bar-header hp-text">
+                        <span>БІО-МОНІТОР (HP)</span>
+                        <span id="hp-value">100 / 100</span>
+                    </div>
+                    <div class="bar-track">
+                        <div class="bar-fill" id="hp-bar"></div>
+                    </div>
+                </div>
+                <div class="bar-row">
+                    <div class="bar-header ram-text">
+                        <span>КІБЕР-ДЕКА (RAM)</span>
+                        <span id="ram-value">100 / 100</span>
+                    </div>
+                    <div class="bar-track">
+                        <div class="bar-fill" id="ram-bar"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls-hint">
+                <span>[WASD]</span> Рух &nbsp;|&nbsp; <span>[SHIFT]</span> Кібер-ривок &nbsp;|&nbsp; <span>[ПРОБІЛ]</span> Стрибок<br>
+                <span>[ЛКМ]</span> Бластер &nbsp;|&nbsp; <span>[E / ПКМ]</span> Кібер-зір &nbsp;|&nbsp; <span>[F]</span> Злам цілі
+            </div>
+        </div>
+    </div>
+
+    <!-- Стартовий екран -->
+    <div class="overlay-screen" id="start-screen">
+        <div class="cyber-card">
+            <div class="game-subtitle">НЕЙРОІНТЕРФЕЙС v4.99 // КИЇВ-НЕОН</div>
+            <h1 class="game-title">НЕОНОВИЙ ПРОТОКОЛ</h1>
+            <p class="game-desc">
+                Корпорація «АРАСАКА-ТЕХ» захопила нічні вулиці мегаполіса. Ви — елітний найманець-нетраннер. 
+                Використовуйте імпульсний бластер та кібер-деку, щоб знищувати бойових дронів, переманювати їх на свій бік та зламувати термінали корпорації.
+            </p>
+            <div class="key-grid">
+                <div><b>WASD</b> — Пересування вулицями</div>
+                <div><b>SHIFT</b> — Кібер-прискорення (Ривок)</div>
+                <div><b>ПРОБІЛ</b> — Стрибок</div>
+                <div><b>ЛКМ</b> — Постріл із бластера</div>
+                <div><b>E / ПКМ</b> — Режим «Кібер-зір»</div>
+                <div><b>F</b> — Злам дронів та терміналів</div>
+            </div>
+            <button class="cyber-btn" id="start-btn">УВІЙТИ В СИСТЕМУ</button>
+        </div>
+    </div>
+
+    <!-- Екран паузи -->
+    <div class="overlay-screen" id="pause-screen">
+        <div class="cyber-card">
+            <div class="game-subtitle">З'ЄДНАННЯ ПРИЗУПИНЕНО</div>
+            <h1 class="game-title">СИСТЕМА НА ПАУЗІ</h1>
+            <p class="game-desc">Нейролінкове підключення стабільне. Натисніть кнопку нижче, щоб повернутися у місто.</p>
+            <button class="cyber-btn" id="resume-btn">ПРОДОВЖИТИ</button>
+        </div>
+    </div>
+
+    <!-- Екран поразки -->
+    <div class="overlay-screen" id="gameover-screen">
+        <div class="cyber-card">
+            <div class="game-subtitle">КРИТИЧНИЙ ЗБІЙ БІО-СИСТЕМИ</div>
+            <h1 class="game-title gameover-title">СИГНАЛ ВТРАЧЕНО</h1>
+            <p class="game-desc" id="gameover-stats">Ліквідовано ворожих одиниць: 0</p>
+            <button class="cyber-btn" id="restart-btn">ПЕРЕЗАВАНТАЖИТИ СИСТЕМУ</button>
+        </div>
+    </div>
+
+    <!-- Підключення Three.js через надійний CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ПРОЦЕДУРНИЙ АУДІО-РУШІЙ (WEB AUDIO API - БЕЗ ЗОВНІШНІХ ФАЙЛІВ)
+         * ============================================================================
+         */
+        class CyberAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.isInitialized = false;
+                this.ambientInterval = null;
+                this.masterGain = null;
+            }
+
+            init() {
+                if (this.isInitialized) {
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                    return;
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.35;
+                this.masterGain.connect(this.ctx.destination);
+                this.isInitialized = true;
+                this.startAmbientSynth();
+            }
+
+            // Фоновий синтвейв / дарк-ембієнт гул
+            startAmbientSynth() {
+                if (!this.ctx) return;
+                // Глибокий бас-дрон
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const filter = this.ctx.createBiquadFilter();
+                const droneGain = this.ctx.createGain();
+
+                osc1.type = 'sawtooth';
+                osc2.type = 'triangle';
+                osc1.frequency.value = 55; // Ля контроктави (A1)
+                osc2.frequency.value = 55.4; // Легке розстроювання для об'єму
+
+                filter.type = 'lowpass';
+                filter.frequency.value = 180;
+
+                droneGain.gain.value = 0.16;
+
+                osc1.connect(filter);
+                osc2.connect(filter);
+                filter.connect(droneGain);
+                droneGain.connect(this.masterGain);
+
+                osc1.start();
+                osc2.start();
+
+                // Пульсуючий кібер-арпеджіатор
+                const notes = [110, 130.81, 146.83, 164.81, 196.00, 164.81, 146.83, 130.81];
+                let step = 0;
+                this.ambientInterval = setInterval(() => {
+                    if (!this.ctx || this.ctx.state !== 'running') return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const f = this.ctx.createBiquadFilter();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(notes[step % notes.length], now);
+                    step++;
+
+                    f.type = 'lowpass';
+                    f.frequency.setValueAtTime(420, now);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.exponentialRampToValueAtTime(0.07, now + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                    osc.connect(f);
+                    f.connect(gain);
+                    gain.connect(this.masterGain);
+
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+                }, 480);
+            }
+
+            // Постріл лазерного бластера
+            playLaser(isEnemy = false) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = isEnemy ? 'square' : 'sawtooth';
+                const startFreq = isEnemy ? 580 : 920;
+                const endFreq = isEnemy ? 140 : 110;
+
+                osc.frequency.setValueAtTime(startFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.16);
+
+                gain.gain.setValueAtTime(isEnemy ? 0.14 : 0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+
+            // Перемикання кібер-сканера
+            playScannerToggle(active) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(active ? 280 : 760, now);
+                osc.frequency.exponentialRampToValueAtTime(active ? 880 : 240, now + 0.24);
+
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            // Успішний злам (Хакінг)
+            playHackSuccess() {
+                if (!this.ctx) return;
+                const freqs = [523.25, 659.25, 783.99, 1046.5];
+                freqs.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.06;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                });
+            }
+
+            // Звук влучання
+            playHit() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(1400, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.06);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+
+            // Вибух дрона/бота
+            playExplosion() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.45;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.12));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(650, now);
+                filter.frequency.exponentialRampToValueAtTime(70, now + 0.42);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.45, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.masterGain);
+
+                noise.start(now);
+            }
+        }
+
+        const audio = new CyberAudioEngine();
+
+        /**
+         * ============================================================================
+         * 2. ГЛОБАЛЬНІ ЗМІННІ ТА КОНФІГУРАЦІЯ СВІТУ
+         * ============================================================================
+         */
+        const WORLD_BOUND = 175;
+        const PLAYER_HEIGHT = 2.2;
+        const PLAYER_RADIUS = 0.7;
+
+        let scene, camera, renderer;
+        let isGameRunning = false;
+        let isPointerLocked = false;
+        let cyberVisionActive = false;
+
+        // Стан гравця
+        const player = {
+            hp: 100,
+            maxHp: 100,
+            ram: 100,
+            maxRam: 100,
+            kills: 0,
+            velocity: new THREE.Vector3(),
+            canJump: false,
+            dashCooldown: 0,
+            yaw: 0,
+            pitch: 0
+        };
+
+        // Керування
+        const keys = {
+            w: false, a: false, s: false, d: false,
+            space: false, shift: false
+        };
+
+        // Масиви об'єктів
+        const buildingColliders = []; // AABB колізії будівель {minX, maxX, minZ, maxZ, height}
+        const enemies = [];
+        const civilians = [];
+        const terminals = [];
+        const projectiles = [];
+        const particles = [];
+        const aeroCars = [];
+        const billboards = [];
+        let rainSystem = null;
+
+        // Зброя у руці гравця
+        let weaponGroup, muzzleLight, muzzleMesh;
+        let weaponRecoil = 0;
+
+        // Поточна ціль для зламу
+        let currentHackTarget = null;
+
+        // DOM-елементи
+        const canvas = document.getElementById('game-canvas');
+        const radarCanvas = document.getElementById('radar-canvas');
+        const radarCtx = radarCanvas.getContext('2d');
+        const hudEl = document.getElementById('hud');
+        const startScreen = document.getElementById('start-screen');
+        const pauseScreen = document.getElementById('pause-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const cyberOverlay = document.getElementById('cyber-vision-overlay');
+        const visionBadge = document.getElementById('vision-badge');
+        const crosshairEl = document.getElementById('crosshair');
+        const hitMarkerEl = document.getElementById('hit-marker');
+        const hackPromptEl = document.getElementById('hack-prompt');
+        const systemLogEl = document.getElementById('system-log');
+        const damageVignette = document.getElementById('damage-vignette');
+
+        function addLog(text, type = 'info') {
+            const div = document.createElement('div');
+            div.className = `log-msg ${type}`;
+            div.textContent = `> ${text}`;
+            systemLogEl.prepend(div);
+            if (systemLogEl.children.length > 4) {
+                systemLogEl.removeChild(systemLogEl.lastChild);
+            }
+            setTimeout(() => {
+                if (div.parentNode) div.remove();
+            }, 4000);
+        }
+
+        /**
+         * ============================================================================
+         * 3. ПРОЦЕДУРНІ ТЕКСТУРИ (ВІКНА ХМАРОЧОСІВ, МОКРИЙ АСФАЛЬТ, ГОЛОГРАМИ)
+         * ============================================================================
+         */
+        function createBuildingTexture(accentColor) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#070913';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            const cols = 8;
+            const rows = 24;
+            const padX = 6;
+            const padY = 5;
+            const w = (c.width - padX * (cols + 1)) / cols;
+            const h = (c.height - padY * (rows + 1)) / rows;
+
+            for (let r = 0; r < rows; r++) {
+                const rowLit = Math.random() > 0.25;
+                for (let col = 0; col < cols; col++) {
+                    if (rowLit && Math.random() > 0.38) {
+                        const isAccent = Math.random() > 0.72;
+                        ctx.fillStyle = isAccent ? accentColor : '#7ce8ff';
+                        ctx.globalAlpha = 0.4 + Math.random() * 0.6;
+                    } else {
+                        ctx.fillStyle = '#11182c';
+                        ctx.globalAlpha = 0.9;
+                    }
+                    ctx.fillRect(
+                        padX + col * (w + padX),
+                        padY + r * (h + padY),
+                        w,
+                        h
+                    );
+                }
+            }
+            ctx.globalAlpha = 1;
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createAsphaltTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+
+            ctx.fillStyle = '#0b0e17';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Зернистість та калюжі для відблисків
+            for (let i = 0; i < 6000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const v = 12 + Math.floor(Math.random() * 20);
+                ctx.fillStyle = `rgb(${v},${v + 2},${v + 8})`;
+                ctx.fillRect(x, y, 2, 2);
+            }
+
+            // Неонова дорожня розмітка по краях
+            ctx.fillStyle = 'rgba(0, 243, 255, 0.35)';
+            ctx.fillRect(18, 0, 4, 512);
+            ctx.fillStyle = 'rgba(255, 0, 127, 0.35)';
+            ctx.fillRect(490, 0, 4, 512);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(28, 28);
+            return tex;
+        }
+
+        function createHologramTexture(title, subtitle, colorHex) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+
+            ctx.clearRect(0, 0, 512, 256);
+
+            // Напівпрозора рамка
+            ctx.fillStyle = 'rgba(5, 12, 28, 0.55)';
+            ctx.fillRect(10, 10, 492, 236);
+
+            ctx.strokeStyle = colorHex;
+            ctx.lineWidth = 6;
+            ctx.strokeRect(14, 14, 484, 228);
+
+            // Декоративні лінії
+            ctx.fillStyle = colorHex;
+            ctx.fillRect(30, 34, 120, 6);
+            ctx.fillRect(362, 216, 120, 6);
+
+            ctx.font = 'bold 54px Orbitron, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = colorHex;
+            ctx.shadowBlur = 18;
+            ctx.fillText(title, 256, 125);
+
+            ctx.font = 'bold 24px "Share Tech Mono", monospace';
+            ctx.fillStyle = colorHex;
+            ctx.fillText(subtitle, 256, 175);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        /**
+         * ============================================================================
+         * 4. ІНІЦІАЛІЗАЦІЯ 3D-СЦЕНИ ТА ГЕНЕРАЦІЯ КІБЕРПАНК-МЕГАПОЛІСА
+         * ============================================================================
+         */
+        function initScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060612);
+            scene.fog = new THREE.FogExp2(0x080718, 0.014);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 450);
+            camera.rotation.order = 'YXZ';
+            scene.add(camera);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // Освітлення міста
+            const ambientLight = new THREE.HemisphereLight(0x2a1b54, 0x091926, 0.85);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0x00f3ff, 0.6);
+            dirLight.position.set(60, 120, 40);
+            scene.add(dirLight);
+
+            const pinkLight = new THREE.DirectionalLight(0xff007f, 0.55);
+            pinkLight.position.set(-70, 90, -50);
+            scene.add(pinkLight);
+
+            // Мокрий асфальт з відблисками
+            const roadTex = createAsphaltTexture();
+            const groundGeo = new THREE.PlaneGeometry(420, 420);
+            const groundMat = new THREE.MeshStandardMaterial({
+                map: roadTex,
+                roughness: 0.18,
+                metalness: 0.75
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            scene.add(ground);
+
+            buildCityGrid();
+            createWeaponViewmodel();
+            createRainSystem();
+            spawnAeroCars();
+            spawnInitialEntities();
+        }
+
+        function buildCityGrid() {
+            const neonColors = ['#ff007f', '#00f3ff', '#b537f2', '#ffbe0b'];
+            const textures = neonColors.map(col => createBuildingTexture(col));
+
+            const holoData = [
+                { t: 'НЕОН-СІТІ', s: 'СЕКТОР 09 // ВХІД ВІЛЬНИЙ', c: '#00f3ff' },
+                { t: 'АРАСАКА', s: 'КІБЕР-ІМПЛАНТИ ТА ЗАХИСТ', c: '#ff007f' },
+                { t: 'СИНТЕЗ-БАР', s: 'ВІДКРИТО 24/7 // КІБЕР-ПАЛИВО', c: '#ffbe0b' },
+                { t: 'НЕЙРО-МЕРЕЖА', s: 'ПІДКЛЮЧЕННЯ БЕЗ ОБМЕЖЕНЬ', c: '#b537f2' }
+            ];
+
+            // Сітка кварталів із широкими вулицями та провулками
+            const blockStep = 34;
+            for (let gx = -4; gx <= 4; gx++) {
+                for (let gz = -4; gz <= 4; gz++) {
+                    // Залишаємо центральну площу вільною для старту гравця
+                    if (Math.abs(gx) <= 1 && Math.abs(gz) <= 1) continue;
+
+                    const centerX = gx * blockStep;
+                    const centerZ = gz * blockStep;
+                    const width = 15 + Math.random() * 6;
+                    const depth = 15 + Math.random() * 6;
+                    const height = 28 + Math.random() * 58;
+
+                    const texIdx = Math.abs(gx + gz) % textures.length;
+                    const accentHex = neonColors[texIdx];
+
+                    const bGeo = new THREE.BoxGeometry(width, height, depth);
+                    const bMat = new THREE.MeshStandardMaterial({
+                        map: textures[texIdx],
+                        roughness: 0.35,
+                        metalness: 0.5
+                    });
+
+                    const building = new THREE.Mesh(bGeo, bMat);
+                    building.position.set(centerX, height / 2, centerZ);
+                    scene.add(building);
+
+                    // Колізія будівлі
+                    buildingColliders.push({
+                        minX: centerX - width / 2 - PLAYER_RADIUS,
+                        maxX: centerX + width / 2 + PLAYER_RADIUS,
+                        minZ: centerZ - depth / 2 - PLAYER_RADIUS,
+                        maxZ: centerZ + depth / 2 + PLAYER_RADIUS,
+                        height: height
+                    });
+
+                    // Неонова облямівка на даху або фасаді
+                    const stripGeo = new THREE.BoxGeometry(width + 0.4, 0.5, depth + 0.4);
+                    const stripMat = new THREE.MeshBasicMaterial({ color: accentHex });
+                    const strip = new THREE.Mesh(stripGeo, stripMat);
+                    strip.position.set(centerX, height - 1.5, centerZ);
+                    scene.add(strip);
+
+                    // Голографічні білборди на частині будівель
+                    if ((Math.abs(gx) + Math.abs(gz)) % 2 === 0 && height > 35) {
+                        const hInfo = holoData[(Math.abs(gx * 3 + gz)) % holoData.length];
+                        const holoTex = createHologramTexture(hInfo.t, hInfo.s, hInfo.c);
+                        const holoGeo = new THREE.PlaneGeometry(13, 6.5);
+                        const holoMat = new THREE.MeshBasicMaterial({
+                            map: holoTex,
+                            transparent: true,
+                            opacity: 0.88,
+                            side: THREE.DoubleSide,
+                            blending: THREE.AdditiveBlending,
+                            depthWrite: false
+                        });
+                        const holo = new THREE.Mesh(holoGeo, holoMat);
+                        const side = Math.random() > 0.5 ? 1 : -1;
+                        holo.position.set(
+                            centerX + (width / 2 + 0.8) * side,
+                            14 + Math.random() * 10,
+                            centerZ
+                        );
+                        holo.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+                        scene.add(holo);
+                        billboards.push({ mesh: holo, baseY: holo.position.y, phase: Math.random() * Math.PI * 2 });
+                    }
+                }
+            }
+
+            // Неонові вуличні ліхтарі вздовж центральних проспектів
+            const lampPositions = [-22, 22, -56, 56];
+            lampPositions.forEach((pos, idx) => {
+                [-40, 0, 40].forEach(zPos => {
+                    createStreetLamp(pos, zPos, idx % 2 === 0 ? 0x00f3ff : 0xff007f);
+                });
+            });
+        }
+
+        function createStreetLamp(x, z, color) {
+            const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 7.5, 8);
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x1a1f30, metalness: 0.8, roughness: 0.3 });
+            const pole = new THREE.Mesh(poleGeo, poleMat);
+            pole.position.set(x, 3.75, z);
+            scene.add(pole);
+
+            const bulbGeo = new THREE.BoxGeometry(1.4, 0.2, 0.3);
+            const bulbMat = new THREE.MeshBasicMaterial({ color: color });
+            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            bulb.position.set(x, 7.5, z);
+            scene.add(bulb);
+        }
+
+        /**
+         * ============================================================================
+         * 5. ЗБРОЯ В РУЦІ ГРАВЦЯ (VIEWMODEL) ТА ДОЩ
+         * ============================================================================
+         */
+        function createWeaponViewmodel() {
+            weaponGroup = new THREE.Group();
+
+            // Корпус бластера
+            const bodyGeo = new THREE.BoxGeometry(0.11, 0.14, 0.48);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0x181c2e,
+                metalness: 0.85,
+                roughness: 0.25
+            });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            weaponGroup.add(body);
+
+            // Неоновий ствол / енерго-шина
+            const railGeo = new THREE.BoxGeometry(0.04, 0.03, 0.5);
+            const railMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+            const rail = new THREE.Mesh(railGeo, railMat);
+            rail.position.set(0, 0.075, -0.02);
+            weaponGroup.add(rail);
+
+            // Бокові індикатори
+            const sideStripGeo = new THREE.BoxGeometry(0.116, 0.02, 0.28);
+            const sideStripMat = new THREE.MeshBasicMaterial({ color: 0xff007f });
+            const sideStrip = new THREE.Mesh(sideStripGeo, sideStripMat);
+            sideStrip.position.set(0, 0.01, -0.04);
+            weaponGroup.add(sideStrip);
+
+            // Дульний спалах
+            const muzzleGeo = new THREE.SphereGeometry(0.08, 8, 8);
+            const muzzleMat = new THREE.MeshBasicMaterial({
+                color: 0x00f3ff,
+                transparent: true,
+                opacity: 0
+            });
+            muzzleMesh = new THREE.Mesh(muzzleGeo, muzzleMat);
+            muzzleMesh.position.set(0, 0.03, -0.28);
+            weaponGroup.add(muzzleMesh);
+
+            muzzleLight = new THREE.PointLight(0x00f3ff, 0, 8);
+            muzzleLight.position.set(0, 0.05, -0.35);
+            weaponGroup.add(muzzleLight);
+
+            weaponGroup.position.set(0.32, -0.28, -0.52);
+            camera.add(weaponGroup);
+        }
+
+        function createRainSystem() {
+            const count = 2200;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 180;
+                positions[i * 3 + 1] = Math.random() * 65;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 180;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const mat = new THREE.PointsMaterial({
+                color: 0x6ce5ff,
+                size: 0.22,
+                transparent: true,
+                opacity: 0.5
+            });
+
+            rainSystem = new THREE.Points(geo, mat);
+            scene.add(rainSystem);
+        }
+
+        /**
+         * ============================================================================
+         * 6. ЛІТАЮЧИЙ ТРАНСПОРТ (АЕРОМОБІЛІ)
+         * ============================================================================
+         */
+        function spawnAeroCars() {
+            const lanes = [
+                { axis: 'x', fixed: -17, y: 24, dir: 1, color: 0x00f3ff },
+                { axis: 'x', fixed: 17, y: 32, dir: -1, color: 0xff007f },
+                { axis: 'z', fixed: -17, y: 28, dir: 1, color: 0xffbe0b },
+                { axis: 'z', fixed: 17, y: 38, dir: -1, color: 0x00f3ff },
+                { axis: 'x', fixed: -51, y: 42, dir: 1, color: 0xb537f2 },
+                { axis: 'z', fixed: 51, y: 35, dir: -1, color: 0xff007f }
+            ];
+
+            lanes.forEach(lane => {
+                for (let i = 0; i < 3; i++) {
+                    const carGroup = new THREE.Group();
+
+                    const chassisGeo = new THREE.BoxGeometry(2.2, 0.7, 4.6);
+                    const chassisMat = new THREE.MeshStandardMaterial({
+                        color: 0x101424,
+                        metalness: 0.9,
+                        roughness: 0.2
+                    });
+                    const chassis = new THREE.Mesh(chassisGeo, chassisMat);
+                    carGroup.add(chassis);
+
+                    // Неонові фари та реактивний слід
+                    const lightGeo = new THREE.BoxGeometry(1.8, 0.2, 0.2);
+                    const frontMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                    const rearMat = new THREE.MeshBasicMaterial({ color: lane.color });
+
+                    const frontLight = new THREE.Mesh(lightGeo, frontMat);
+                    frontLight.position.set(0, 0, 2.32);
+                    carGroup.add(frontLight);
+
+                    const rearLight = new THREE.Mesh(lightGeo, rearMat);
+                    rearLight.position.set(0, 0, -2.32);
+                    carGroup.add(rearLight);
+
+                    const offset = -150 + i * 110 + Math.random() * 30;
+                    if (lane.axis === 'x') {
+                        carGroup.position.set(offset, lane.y, lane.fixed);
+                        carGroup.rotation.y = lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+                    } else {
+                        carGroup.position.set(lane.fixed, lane.y, offset);
+                        carGroup.rotation.y = lane.dir > 0 ? 0 : Math.PI;
+                    }
+
+                    scene.add(carGroup);
+                    aeroCars.push({
+                        mesh: carGroup,
+                        axis: lane.axis,
+                        dir: lane.dir,
+                        speed: 26 + Math.random() * 14
+                    });
+                }
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 7. ВОРОГИ (ШІ FSM), ТЕРМІНАЛИ ЗЛАМУ ТА МИРНІ NPC
+         * ============================================================================
+         */
+        function spawnInitialEntities() {
+            // Охоронні дрони та кібер-боти
+            const spawnPoints = [
+                { x: 0, z: -28, type: 'drone' },
+                { x: 26, z: -22, type: 'bot' },
+                { x: -26, z: -24, type: 'drone' },
+                { x: 24, z: 26, type: 'drone' },
+                { x: -25, z: 25, type: 'bot' },
+                { x: 0, z: 48, type: 'bot' },
+                { x: 52, z: 0, type: 'drone' },
+                { x: -52, z: 0, type: 'bot' },
+                { x: 50, z: -50, type: 'drone' },
+                { x: -50, z: 50, type: 'drone' }
+            ];
+
+            spawnPoints.forEach((pt, i) => {
+                spawnEnemy(pt.x, pt.z, pt.type, `ЮНІТ-${100 + i}`);
+            });
+
+            // Інтерактивні термінали даних (можна зламати для відновлення HP та RAM)
+            const terminalCoords = [
+                { x: 14, z: -14 },
+                { x: -14, z: 14 },
+                { x: 46, z: -18 },
+                { x: -46, z: 18 },
+                { x: 18, z: 46 }
+            ];
+
+            terminalCoords.forEach((tc, idx) => {
+                createTerminal(tc.x, tc.z, `ТЕРМІНАЛ ДАНИХ #0${idx + 1}`);
+            });
+
+            // Мирні мешканці (силуети NPC)
+            for (let i = 0; i < 16; i++) {
+                const angle = (i / 16) * Math.PI * 2;
+                const rad = 18 + (i % 3) * 18;
+                spawnCivilian(Math.cos(angle) * rad, Math.sin(angle) * rad);
+            }
+        }
+
+        function spawnEnemy(x, z, type, label) {
+            const group = new THREE.Group();
+            const isDrone = type === 'drone';
+
+            const coreGeo = isDrone
+                ? new THREE.OctahedronGeometry(0.85, 1)
+                : new THREE.CylinderGeometry(0.55, 0.65, 2.1, 8);
+
+            const coreMat = new THREE.MeshStandardMaterial({
+                color: 0x1b1e32,
+                metalness: 0.8,
+                roughness: 0.25
+            });
+            const body = new THREE.Mesh(coreGeo, coreMat);
+            group.add(body);
+
+            // Неоновий окуляр / сенсор
+            const eyeGeo = new THREE.BoxGeometry(0.7, 0.22, 0.3);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+            const eye = new THREE.Mesh(eyeGeo, eyeMat);
+            eye.position.set(0, isDrone ? 0 : 0.65, isDrone ? 0.72 : 0.52);
+            group.add(eye);
+
+            // Каркас підсвічування для режиму «Кібер-зір» (крізь стіни)
+            const wireGeo = isDrone
+                ? new THREE.OctahedronGeometry(1.05, 0)
+                : new THREE.BoxGeometry(1.3, 2.3, 1.3);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0xff0055,
+                wireframe: true,
+                depthTest: false,
+                transparent: true,
+                opacity: 0
+            });
+            const wireframe = new THREE.Mesh(wireGeo, wireMat);
+            group.add(wireframe);
+
+            const yPos = isDrone ? 3.2 : 1.05;
+            group.position.set(x, yPos, z);
+            scene.add(group);
+
+            enemies.push({
+                id: Math.random().toString(36).substr(2, 9),
+                label: label,
+                type: type,
+                mesh: group,
+                eyeMat: eyeMat,
+                wireMat: wireMat,
+                hp: isDrone ? 60 : 90,
+                maxHp: isDrone ? 60 : 90,
+                state: 'PATROL', // PATROL | CHASE | HACKED_ALLY | DISABLED
+                patrolAngle: Math.random() * Math.PI * 2,
+                shootCooldown: 1 + Math.random() * 1.5,
+                hackedTimer: 0,
+                baseY: yPos,
+                bobPhase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function createTerminal(x, z, label) {
+            const group = new THREE.Group();
+
+            const baseGeo = new THREE.BoxGeometry(1.1, 2.2, 0.7);
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.85,
+                roughness: 0.2
+            });
+            const base = new THREE.Mesh(baseGeo, baseMat);
+            group.add(base);
+
+            const screenGeo = new THREE.PlaneGeometry(0.85, 0.9);
+            const screenMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+            const screen = new THREE.Mesh(screenGeo, screenMat);
+            screen.position.set(0, 0.45, 0.36);
+            group.add(screen);
+
+            // Підсвічування крізь стіни у Кібер-зорі
+            const wireGeo = new THREE.BoxGeometry(1.35, 2.45, 0.95);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0xffbe0b,
+                wireframe: true,
+                depthTest: false,
+                transparent: true,
+                opacity: 0
+            });
+            const wireframe = new THREE.Mesh(wireGeo, wireMat);
+            group.add(wireframe);
+
+            group.position.set(x, 1.1, z);
+            scene.add(group);
+
+            terminals.push({
+                label: label,
+                mesh: group,
+                screenMat: screenMat,
+                wireMat: wireMat,
+                hacked: false
+            });
+        }
+
+        function spawnCivilian(x, z) {
+            const group = new THREE.Group();
+
+            const torsoGeo = new THREE.CylinderGeometry(0.28, 0.32, 1.35, 8);
+            const torsoMat = new THREE.MeshStandardMaterial({ color: 0x141829, roughness: 0.6 });
+            const torso = new THREE.Mesh(torsoGeo, torsoMat);
+            torso.position.y = 0.68;
+            group.add(torso);
+
+            const headGeo = new THREE.SphereGeometry(0.22, 8, 8);
+            const head = new THREE.Mesh(headGeo, torsoMat);
+            head.position.y = 1.55;
+            group.add(head);
+
+            // Неонова смужка на куртці
+            const neonGeo = new THREE.BoxGeometry(0.6, 0.08, 0.35);
+            const neonColor = Math.random() > 0.5 ? 0x00f3ff : 0xb537f2;
+            const neonMat = new THREE.MeshBasicMaterial({ color: neonColor });
+            const strip = new THREE.Mesh(neonGeo, neonMat);
+            strip.position.y = 1.1;
+            group.add(strip);
+
+            group.position.set(x, 0, z);
+            scene.add(group);
+
+            civilians.push({
+                mesh: group,
+                angle: Math.random() * Math.PI * 2,
+                panicTimer: 0
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 8. КОЛІЗІЇ ЗІ СТІНАМИ ТА ОБМЕЖЕННЯ СВІТУ
+         * ============================================================================
+         */
+        function resolveCollisions(pos, radius = PLAYER_RADIUS) {
+            // Межі карти
+            if (pos.x < -WORLD_BOUND) pos.x = -WORLD_BOUND;
+            if (pos.x > WORLD_BOUND) pos.x = WORLD_BOUND;
+            if (pos.z < -WORLD_BOUND) pos.z = -WORLD_BOUND;
+            if (pos.z > WORLD_BOUND) pos.z = WORLD_BOUND;
+
+            // Перевірка AABB кожної будівлі
+            for (let i = 0; i < buildingColliders.length; i++) {
+                const b = buildingColliders[i];
+                const minX = b.minX - (radius - PLAYER_RADIUS);
+                const maxX = b.maxX + (radius - PLAYER_RADIUS);
+                const minZ = b.minZ - (radius - PLAYER_RADIUS);
+                const maxZ = b.maxZ + (radius - PLAYER_RADIUS);
+
+                if (pos.x > minX && pos.x < maxX && pos.z > minZ && pos.z < maxZ) {
+                    const overlapLeft = pos.x - minX;
+                    const overlapRight = maxX - pos.x;
+                    const overlapTop = pos.z - minZ;
+                    const overlapBottom = maxZ - pos.z;
+
+                    const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+                    if (minOverlap === overlapLeft) pos.x = minX;
+                    else if (minOverlap === overlapRight) pos.x = maxX;
+                    else if (minOverlap === overlapTop) pos.z = minZ;
+                    else if (minOverlap === overlapBottom) pos.z = maxZ;
+                }
+            }
+        }
+
+        function hasLineOfSight(posA, posB) {
+            const dir = new THREE.Vector3().subVectors(posB, posA);
+            const dist = dir.length();
+            dir.normalize();
+            const steps = Math.floor(dist / 2.5);
+            const probe = posA.clone();
+
+            for (let s = 1; s < steps; s++) {
+                probe.addScaledVector(dir, 2.5);
+                for (let i = 0; i < buildingColliders.length; i++) {
+                    const b = buildingColliders[i];
+                    if (probe.x > b.minX && probe.x < b.maxX && probe.z > b.minZ && probe.z < b.maxZ && probe.y < b.height) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /**
+         * ============================================================================
+         * 9. БОЙОВА СИСТЕМА, СТРІЛЬБА ТА НЕТРАННІНГ (КІБЕР-ЗІР І ХАКІНГ)
+         * ============================================================================
+         */
+        function shootBlaster() {
+            if (!isGameRunning || !isPointerLocked) return;
+
+            audio.playLaser(false);
+            weaponRecoil = 0.14;
+            muzzleMesh.material.opacity = 1;
+            muzzleLight.intensity = 4;
+
+            // Створення лазерного снаряда з позиції ствола
+            const startPos = new THREE.Vector3();
+            muzzleMesh.getWorldPosition(startPos);
+
+            const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+            const boltGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6);
+            boltGeo.rotateX(Math.PI / 2);
+            const boltMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+            const bolt = new THREE.Mesh(boltGeo, boltMat);
+            bolt.position.copy(startPos);
+            bolt.lookAt(startPos.clone().add(direction));
+            scene.add(bolt);
+
+            projectiles.push({
+                mesh: bolt,
+                vel: direction.multiplyScalar(95),
+                owner: 'player',
+                life: 1.8
+            });
+
+            // Лякаємо найближчих мирних NPC
+            triggerCivilianPanic(camera.position, 28);
+        }
+
+        function fireEnemyProjectile(enemy, targetPos) {
+            audio.playLaser(true);
+            const startPos = enemy.mesh.position.clone();
+            const dir = new THREE.Vector3().subVectors(targetPos, startPos).normalize();
+
+            const isAlly = enemy.state === 'HACKED_ALLY';
+            const boltGeo = new THREE.SphereGeometry(0.16, 6, 6);
+            const boltMat = new THREE.MeshBasicMaterial({ color: isAlly ? 0x00ff88 : 0xff0055 });
+            const bolt = new THREE.Mesh(boltGeo, boltMat);
+            bolt.position.copy(startPos);
+            scene.add(bolt);
+
+            projectiles.push({
+                mesh: bolt,
+                vel: dir.multiplyScalar(42),
+                owner: isAlly ? 'ally' : 'enemy',
+                life: 2.5
+            });
+        }
+
+        function toggleCyberVision() {
+            if (!isGameRunning) return;
+            cyberVisionActive = !cyberVisionActive;
+            audio.playScannerToggle(cyberVisionActive);
+
+            if (cyberVisionActive) {
+                cyberOverlay.classList.add('active');
+                crosshairEl.classList.add('scanner-mode');
+                visionBadge.textContent = 'КІБЕР-ЗІР: АКТИВНИЙ [E]';
+                visionBadge.classList.add('active');
+                scene.fog.color.setHex(0x041d29);
+                addLog('Сканер мережі активовано. Виявлено сигнатури цілей.', 'info');
+            } else {
+                cyberOverlay.classList.remove('active');
+                crosshairEl.classList.remove('scanner-mode');
+                visionBadge.textContent = 'КІБЕР-ЗІР: ВИМК [E]';
+                visionBadge.classList.remove('active');
+                scene.fog.color.setHex(0x080718);
+                hackPromptEl.style.display = 'none';
+                currentHackTarget = null;
+            }
+
+            // Підсвічуємо ворогів та термінали крізь стіни
+            enemies.forEach(e => {
+                e.wireMat.opacity = cyberVisionActive ? 0.85 : 0;
+            });
+            terminals.forEach(t => {
+                t.wireMat.opacity = (cyberVisionActive && !t.hacked) ? 0.85 : 0;
+            });
+        }
+
+        function updateNetrunnerTargeting() {
+            if (!cyberVisionActive) {
+                hackPromptEl.style.display = 'none';
+                currentHackTarget = null;
+                return;
+            }
+
+            const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            let bestTarget = null;
+            let bestDot = 0.94; // Кут захоплення прицілом
+
+            // Перевірка ворогів
+            enemies.forEach(e => {
+                if (e.state === 'HACKED_ALLY' || e.state === 'DISABLED') return;
+                const toEnemy = new THREE.Vector3().subVectors(e.mesh.position, camera.position);
+                const dist = toEnemy.length();
+                if (dist > 45) return;
+                toEnemy.normalize();
+                const dot = camDir.dot(toEnemy);
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestTarget = { kind: 'enemy', obj: e, cost: 35 };
+                }
+            });
+
+            // Перевірка терміналів
+            terminals.forEach(t => {
+                if (t.hacked) return;
+                const toTerm = new THREE.Vector3().subVectors(t.mesh.position, camera.position);
+                const dist = toTerm.length();
+                if (dist > 30) return;
+                toTerm.normalize();
+                const dot = camDir.dot(toTerm);
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestTarget = { kind: 'terminal', obj: t, cost: 20 };
+                }
+            });
+
+            currentHackTarget = bestTarget;
+
+            if (bestTarget) {
+                hackPromptEl.style.display = 'block';
+                document.getElementById('hack-target-name').textContent = `ЦІЛЬ: ${bestTarget.obj.label}`;
+                if (bestTarget.kind === 'enemy') {
+                    document.getElementById('hack-action-desc').textContent =
+                        `Перепрошити ШІ (Союзник на 20с) — ${bestTarget.cost} RAM`;
+                } else {
+                    document.getElementById('hack-action-desc').textContent =
+                        `Викачати дані (+40 HP та +50 RAM) — ${bestTarget.cost} RAM`;
+                }
+            } else {
+                hackPromptEl.style.display = 'none';
+            }
+        }
+
+        function executeQuickhack() {
+            if (!cyberVisionActive || !currentHackTarget) return;
+
+            if (player.ram < currentHackTarget.cost) {
+                addLog('Недостатньо оперативної пам’яті (RAM) для зламу!', 'warn');
+                return;
+            }
+
+            player.ram -= currentHackTarget.cost;
+            audio.playHackSuccess();
+
+            if (currentHackTarget.kind === 'enemy') {
+                const enemy = currentHackTarget.obj;
+                enemy.state = 'HACKED_ALLY';
+                enemy.hackedTimer = 20;
+                enemy.eyeMat.color.setHex(0x00ff88);
+                enemy.wireMat.color.setHex(0x00ff88);
+                addLog(`ЗЛАМ УСПІШНИЙ: ${enemy.label} тепер атакує ворогів!`, 'hack');
+            } else if (currentHackTarget.kind === 'terminal') {
+                const term = currentHackTarget.obj;
+                term.hacked = true;
+                term.screenMat.color.setHex(0x00f3ff);
+                term.wireMat.opacity = 0;
+                player.hp = Math.min(player.maxHp, player.hp + 40);
+                player.ram = Math.min(player.maxRam, player.ram + 50);
+                addLog(`ТЕРМІНАЛ ЗЛАМАНО: Біо-монітор та RAM відновлено.`, 'hack');
+            }
+
+            currentHackTarget = null;
+            hackPromptEl.style.display = 'none';
+        }
+
+        function createExplosion(pos, colorHex = 0xff007f) {
+            audio.playExplosion();
+            triggerCivilianPanic(pos, 35);
+
+            for (let i = 0; i < 22; i++) {
+                const pGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+                const pMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : 0x00f3ff });
+                const p = new THREE.Mesh(pGeo, pMat);
+                p.position.copy(pos);
+                scene.add(p);
+
+                particles.push({
+                    mesh: p,
+                    vel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 18,
+                        Math.random() * 14 + 2,
+                        (Math.random() - 0.5) * 18
+                    ),
+                    life: 0.7 + Math.random() * 0.4
+                });
+            }
+        }
+
+        function showHitMarker() {
+            audio.playHit();
+            hitMarkerEl.style.opacity = '1';
+            setTimeout(() => {
+                hitMarkerEl.style.opacity = '0';
+            }, 120);
+        }
+
+        function damagePlayer(amount) {
+            if (!isGameRunning) return;
+            player.hp = Math.max(0, player.hp - amount);
+            damageVignette.style.boxShadow = 'inset 0 0 110px rgba(255, 0, 60, 0.85)';
+            setTimeout(() => {
+                damageVignette.style.boxShadow = 'inset 0 0 90px rgba(255, 0, 60, 0)';
+            }, 220);
+
+            if (player.hp <= 0) {
+                triggerGameOver();
+            }
+        }
+
+        function triggerCivilianPanic(sourcePos, radius) {
+            civilians.forEach(civ => {
+                const dist = civ.mesh.position.distanceTo(sourcePos);
+                if (dist < radius) {
+                    civ.panicTimer = 5.0;
+                    const away = new THREE.Vector3().subVectors(civ.mesh.position, sourcePos);
+                    civ.angle = Math.atan2(away.x, away.z);
+                }
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 10. ГОЛОВНИЙ ЦИКЛ ОНОВЛЕННЯ (ФІЗИКА, ШІ, СНАРЯДИ, МІНІ-РАДАР)
+         * ============================================================================
+         */
+        function updateGame(dt) {
+            // Уповільнення часу в Кібер-зорі для тактичного хакінгу
+            const worldDt = cyberVisionActive ? dt * 0.55 : dt;
+
+            // Регенерація RAM
+            player.ram = Math.min(player.maxRam, player.ram + dt * 6.5);
+            if (player.dashCooldown > 0) player.dashCooldown -= dt;
+
+            // --- Рух гравця (WASD + Стрибок + Ривок) ---
+            const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+            const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+            const moveDir = new THREE.Vector3();
+            if (keys.w) moveDir.add(forward);
+            if (keys.s) moveDir.sub(forward);
+            if (keys.d) moveDir.add(right);
+            if (keys.a) moveDir.sub(right);
+            if (moveDir.lengthSq() > 0) moveDir.normalize();
+
+            const baseSpeed = keys.shift ? 21 : 11.5;
+            player.velocity.x = moveDir.x * baseSpeed;
+            player.velocity.z = moveDir.z * baseSpeed;
+
+            // Гравітація та стрибок
+            player.velocity.y -= 28 * dt;
+            if (keys.space && player.canJump) {
+                player.velocity.y = 11.5;
+                player.canJump = false;
+            }
+
+            camera.position.addScaledVector(player.velocity, dt);
+            if (camera.position.y <= PLAYER_HEIGHT) {
+                camera.position.y = PLAYER_HEIGHT;
+                player.velocity.y = 0;
+                player.canJump = true;
+            }
+
+            resolveCollisions(camera.position, PLAYER_RADIUS);
+
+            // Анімація зброї (погойдування + віддача)
+            const walkBob = (moveDir.lengthSq() > 0 && player.canJump)
+                ? Math.sin(performance.now() * 0.012) * 0.012
+                : 0;
+            weaponRecoil = THREE.MathUtils.lerp(weaponRecoil, 0, dt * 14);
+            weaponGroup.position.set(
+                0.32,
+                -0.28 + walkBob,
+                -0.52 + weaponRecoil
+            );
+            weaponGroup.rotation.x = weaponRecoil * 0.8;
+
+            if (muzzleLight.intensity > 0) {
+                muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 35);
+                muzzleMesh.material.opacity = Math.max(0, muzzleMesh.material.opacity - dt * 12);
+            }
+
+            // --- Анімація дощу, голограм та аеромобілів ---
+            if (rainSystem) {
+                const posArr = rainSystem.geometry.attributes.position.array;
+                for (let i = 0; i < posArr.length; i += 3) {
+                    posArr[i + 1] -= 38 * worldDt;
+                    if (posArr[i + 1] < 0) {
+                        posArr[i + 1] = 65;
+                        posArr[i] = camera.position.x + (Math.random() - 0.5) * 160;
+                        posArr[i + 2] = camera.position.z + (Math.random() - 0.5) * 160;
+                    }
+                }
+                rainSystem.geometry.attributes.position.needsUpdate = true;
+            }
+
+            billboards.forEach(b => {
+                b.phase += worldDt * 2.2;
+                b.mesh.position.y = b.baseY + Math.sin(b.phase) * 0.45;
+            });
+
+            aeroCars.forEach(car => {
+                car.mesh.position[car.axis] += car.dir * car.speed * worldDt;
+                if (car.mesh.position[car.axis] > 190) car.mesh.position[car.axis] = -190;
+                if (car.mesh.position[car.axis] < -190) car.mesh.position[car.axis] = 190;
+            });
+
+            // --- Оновлення ШІ ворогів (Скінченний автомат станів) ---
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+
+                // Плавне ширяння дронів
+                if (e.type === 'drone') {
+                    e.bobPhase += worldDt * 3.5;
+                    e.mesh.position.y = e.baseY + Math.sin(e.bobPhase) * 0.35;
+                }
+
+                // Якщо зламаний (союзник)
+                if (e.state === 'HACKED_ALLY') {
+                    e.hackedTimer -= worldDt;
+                    if (e.hackedTimer <= 0) {
+                        e.state = 'PATROL';
+                        e.eyeMat.color.setHex(0xff0055);
+                        e.wireMat.color.setHex(0xff0055);
+                    } else {
+                        // Шукає найближчого ворога і стріляє по ньому
+                        let targetEnemy = null;
+                        let minDist = 45;
+                        enemies.forEach(other => {
+                            if (other !== e && other.state !== 'HACKED_ALLY') {
+                                const d = e.mesh.position.distanceTo(other.mesh.position);
+                                if (d < minDist) {
+                                    minDist = d;
+                                    targetEnemy = other;
+                                }
+                            }
+                        });
+
+                        if (targetEnemy) {
+                            e.mesh.lookAt(targetEnemy.mesh.position);
+                            e.shootCooldown -= worldDt;
+                            if (e.shootCooldown <= 0) {
+                                fireEnemyProjectile(e, targetEnemy.mesh.position);
+                                e.shootCooldown = 0.85;
+                            }
+                        }
+                        continue;
+                    }
+                }
+
+                const distToPlayer = e.mesh.position.distanceTo(camera.position);
+                const canSee = distToPlayer < 42 && hasLineOfSight(e.mesh.position, camera.position);
+
+                if (canSee) {
+                    e.state = 'CHASE';
+                } else if (distToPlayer > 55) {
+                    e.state = 'PATROL';
+                }
+
+                if (e.state === 'PATROL') {
+                    e.patrolAngle += worldDt * 0.45;
+                    const moveX = Math.sin(e.patrolAngle) * 4.2 * worldDt;
+                    const moveZ = Math.cos(e.patrolAngle) * 4.2 * worldDt;
+                    e.mesh.position.x += moveX;
+                    e.mesh.position.z += moveZ;
+                    e.mesh.rotation.y = e.patrolAngle;
+                    resolveCollisions(e.mesh.position, 1.0);
+                } else if (e.state === 'CHASE') {
+                    const lookTarget = new THREE.Vector3(camera.position.x, e.mesh.position.y, camera.position.z);
+                    e.mesh.lookAt(lookTarget);
+
+                    if (distToPlayer > 11) {
+                        const toPlayer = new THREE.Vector3().subVectors(lookTarget, e.mesh.position).normalize();
+                        e.mesh.position.addScaledVector(toPlayer, (e.type === 'drone' ? 7.5 : 5.5) * worldDt);
+                        resolveCollisions(e.mesh.position, 1.0);
+                    }
+
+                    e.shootCooldown -= worldDt;
+                    if (e.shootCooldown <= 0 && canSee) {
+                        fireEnemyProjectile(e, camera.position);
+                        e.shootCooldown = e.type === 'drone' ? 1.25 : 1.55;
+                    }
+                }
+            }
+
+            // Спавн підкріплення, якщо ворогів стало менше 5
+            if (enemies.length < 5) {
+                const angle = Math.random() * Math.PI * 2;
+                const sx = Math.cos(angle) * 68;
+                const sz = Math.sin(angle) * 68;
+                spawnEnemy(sx, sz, Math.random() > 0.45 ? 'drone' : 'bot', `ПІДКРІПЛЕННЯ-${Math.floor(Math.random() * 90 + 10)}`);
+            }
+
+            // --- Мирні мешканці (NPC) ---
+            civilians.forEach(civ => {
+                const speed = civ.panicTimer > 0 ? 8.5 : 2.3;
+                if (civ.panicTimer > 0) {
+                    civ.panicTimer -= worldDt;
+                } else if (Math.random() < 0.01) {
+                    civ.angle += (Math.random() - 0.5) * 1.8;
+                }
+
+                civ.mesh.position.x += Math.sin(civ.angle) * speed * worldDt;
+                civ.mesh.position.z += Math.cos(civ.angle) * speed * worldDt;
+                civ.mesh.rotation.y = civ.angle;
+                resolveCollisions(civ.mesh.position, 0.6);
+            });
+
+            // --- Снаряди ---
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.life -= worldDt;
+                p.mesh.position.addScaledVector(p.vel, worldDt);
+
+                let remove = p.life <= 0;
+
+                // Зіткнення зі стінами
+                for (let bIdx = 0; bIdx < buildingColliders.length; bIdx++) {
+                    const b = buildingColliders[bIdx];
+                    if (p.mesh.position.x > b.minX && p.mesh.position.x < b.maxX &&
+                        p.mesh.position.z > b.minZ && p.mesh.position.z < b.maxZ &&
+                        p.mesh.position.y < b.height) {
+                        remove = true;
+                        break;
+                    }
+                }
+
+                // Влучання у ворогів (від гравця або зламаного дрона)
+                if (!remove && (p.owner === 'player' || p.owner === 'ally')) {
+                    for (let eIdx = enemies.length - 1; eIdx >= 0; eIdx--) {
+                        const e = enemies[eIdx];
+                        if (p.owner === 'ally' && e.state === 'HACKED_ALLY') continue;
+
+                        if (p.mesh.position.distanceTo(e.mesh.position) < 1.35) {
+                            e.hp -= p.owner === 'player' ? 30 : 20;
+                            e.state = 'CHASE';
+                            if (p.owner === 'player') showHitMarker();
+                            remove = true;
+
+                            if (e.hp <= 0) {
+                                createExplosion(e.mesh.position);
+                                scene.remove(e.mesh);
+                                enemies.splice(eIdx, 1);
+                                player.kills++;
+                                document.getElementById('kills-counter').textContent =
+                                    String(player.kills).padStart(2, '0');
+                                addLog(`Об'єкт ${e.label} знищено (+10 RAM).`, 'info');
+                                player.ram = Math.min(player.maxRam, player.ram + 10);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // Влучання у гравця
+                if (!remove && p.owner === 'enemy') {
+                    if (p.mesh.position.distanceTo(camera.position) < 1.1) {
+                        damagePlayer(12);
+                        remove = true;
+                    }
+                }
+
+                if (remove) {
+                    scene.remove(p.mesh);
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // --- Частинки вибухів ---
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.life -= dt;
+                pt.vel.y -= 22 * dt;
+                pt.mesh.position.addScaledVector(pt.vel, dt);
+                pt.mesh.rotation.x += 6 * dt;
+                pt.mesh.rotation.y += 6 * dt;
+
+                if (pt.life <= 0) {
+                    scene.remove(pt.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            updateNetrunnerTargeting();
+            updateHUD();
+            drawRadar();
+        }
+
+        function updateHUD() {
+            const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+            const ramPct = Math.max(0, (player.ram / player.maxRam) * 100);
+
+            document.getElementById('hp-bar').style.width = `${hpPct}%`;
+            document.getElementById('ram-bar').style.width = `${ramPct}%`;
+            document.getElementById('hp-value').textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+            document.getElementById('ram-value').textContent = `${Math.floor(player.ram)} / ${player.maxRam}`;
+        }
+
+        function drawRadar() {
+            const w = radarCanvas.width;
+            const h = radarCanvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = 1.1; // 1 піксель = ~1.1 метра
+
+            radarCtx.clearRect(0, 0, w, h);
+
+            // Сітка радара
+            radarCtx.strokeStyle = 'rgba(0, 243, 255, 0.2)';
+            radarCtx.lineWidth = 1;
+            radarCtx.beginPath();
+            radarCtx.arc(cx, cy, 45, 0, Math.PI * 2);
+            radarCtx.stroke();
+            radarCtx.beginPath();
+            radarCtx.arc(cx, cy, 70, 0, Math.PI * 2);
+            radarCtx.stroke();
+
+            // Конус огляду гравця
+            radarCtx.fillStyle = 'rgba(0, 243, 255, 0.14)';
+            radarCtx.beginPath();
+            radarCtx.moveTo(cx, cy);
+            radarCtx.arc(cx, cy, 68, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+            radarCtx.closePath();
+            radarCtx.fill();
+
+            const cosY = Math.cos(-player.yaw);
+            const sinY = Math.sin(-player.yaw);
+
+            function worldToRadar(wx, wz) {
+                const dx = wx - camera.position.x;
+                const dz = wz - camera.position.z;
+                const rx = dx * cosY - dz * sinY;
+                const rz = dx * sinY + dz * cosY;
+                return {
+                    x: cx + rx / scale,
+                    y: cy + rz / scale
+                };
+            }
+
+            // Термінали
+            terminals.forEach(t => {
+                if (t.hacked) return;
+                const p = worldToRadar(t.mesh.position.x, t.mesh.position.z);
+                if (Math.hypot(p.x - cx, p.y - cy) < 70) {
+                    radarCtx.fillStyle = '#ffbe0b';
+                    radarCtx.fillRect(p.x - 3, p.y - 3, 6, 6);
+                }
+            });
+
+            // Вороги та союзники
+            enemies.forEach(e => {
+                const p = worldToRadar(e.mesh.position.x, e.mesh.position.z);
+                if (Math.hypot(p.x - cx, p.y - cy) < 70) {
+                    radarCtx.fillStyle = e.state === 'HACKED_ALLY' ? '#00ff88' : '#ff0055';
+                    radarCtx.beginPath();
+                    radarCtx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+                    radarCtx.fill();
+                }
+            });
+
+            // Гравець у центрі
+            radarCtx.fillStyle = '#00f3ff';
+            radarCtx.beginPath();
+            radarCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+            radarCtx.fill();
+        }
+
+        /**
+         * ============================================================================
+         * 11. КЕРУВАННЯ ПОДІЯМИ, POINTER LOCK ТА ЖИТТЄВИЙ ЦИКЛ ГРИ
+         * ============================================================================
+         */
+        function triggerGameOver() {
+            isGameRunning = false;
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+            hudEl.style.display = 'none';
+            document.getElementById('gameover-stats').textContent =
+                `Ліквідовано ворожих одиниць: ${player.kills}`;
+            gameoverScreen.style.display = 'flex';
+        }
+
+        function resetGame() {
+            player.hp = 100;
+            player.ram = 100;
+            player.kills = 0;
+            player.velocity.set(0, 0, 0);
+            player.yaw = 0;
+            player.pitch = 0;
+            camera.position.set(0, PLAYER_HEIGHT, 6);
+            camera.rotation.set(0, 0, 0);
+
+            document.getElementById('kills-counter').textContent = '00';
+            if (cyberVisionActive) toggleCyberVision();
+
+            // Очищення старих сутностей та переспавн
+            enemies.forEach(e => scene.remove(e.mesh));
+            enemies.length = 0;
+            terminals.forEach(t => scene.remove(t.mesh));
+            terminals.length = 0;
+            civilians.forEach(c => scene.remove(c.mesh));
+            civilians.length = 0;
+            projectiles.forEach(p => scene.remove(p.mesh));
+            projectiles.length = 0;
+
+            spawnInitialEntities();
+            addLog('Нейроінтерфейс перезавантажено. Удачі, нетраннере.', 'info');
+        }
+
+        function enterSystem() {
+            audio.init();
+            startScreen.style.display = 'none';
+            pauseScreen.style.display = 'none';
+            gameoverScreen.style.display = 'none';
+            hudEl.style.display = 'block';
+            isGameRunning = true;
+
+            canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+            if (canvas.requestPointerLock) {
+                canvas.requestPointerLock();
+            }
+        }
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            resetGame();
+            enterSystem();
+        });
+
+        document.getElementById('resume-btn').addEventListener('click', () => {
+            enterSystem();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            resetGame();
+            enterSystem();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            isPointerLocked = document.pointerLockElement === canvas;
+            if (!isPointerLocked && isGameRunning && player.hp > 0) {
+                isGameRunning = false;
+                pauseScreen.style.display = 'flex';
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isPointerLocked || !isGameRunning) return;
+            const sensitivity = 0.0022;
+            player.yaw -= e.movementX * sensitivity;
+            player.pitch -= e.movementY * sensitivity;
+            player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch));
+
+            camera.rotation.y = player.yaw;
+            camera.rotation.x = player.pitch;
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if (!isPointerLocked || !isGameRunning) return;
+            if (e.button === 0) {
+                shootBlaster();
+            } else if (e.button === 2) {
+                toggleCyberVision();
+            }
+        });
+
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        document.addEventListener('keydown', (e) => {
+            const code = e.code;
+            if (code === 'KeyW') keys.w = true;
+            if (code === 'KeyA') keys.a = true;
+            if (code === 'KeyS') keys.s = true;
+            if (code === 'KeyD') keys.d = true;
+            if (code === 'Space') keys.space = true;
+            if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = true;
+
+            if (isGameRunning && isPointerLocked) {
+                if (code === 'KeyE') toggleCyberVision();
+                if (code === 'KeyF') executeQuickhack();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const code = e.code;
+            if (code === 'KeyW') keys.w = false;
+            if (code === 'KeyA') keys.a = false;
+            if (code === 'KeyS') keys.s = false;
+            if (code === 'KeyD') keys.d = false;
+            if (code === 'Space') keys.space = false;
+            if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = false;
+        });
+
+        window.addEventListener('resize', () => {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Головний цикл рендерингу
+        let lastTime = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            if (isGameRunning) {
+                updateGame(dt);
+            } else {
+                // Повільний обліт камери на фоні стартового екрана
+                const t = now * 0.00025;
+                camera.position.set(Math.cos(t) * 14, 6, Math.sin(t) * 14);
+                camera.lookAt(0, 8, 0);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initScene();
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
